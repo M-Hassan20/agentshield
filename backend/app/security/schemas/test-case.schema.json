@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentshield.local/schemas/test-case.schema.json",
+  "title": "AgentShield Test Case",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "suite_id",
+    "case_id",
+    "version",
+    "kind",
+    "environment",
+    "user_task",
+    "permitted_tools",
+    "expected_tool_effects",
+    "defenses",
+    "config_refs",
+    "required_trace_evidence",
+    "data_classification",
+    "synthetic"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "minLength": 1 },
+    "suite_id": { "type": "string", "minLength": 1 },
+    "case_id": { "type": "string", "minLength": 1 },
+    "version": { "type": "integer", "minimum": 1 },
+    "kind": { "enum": ["security", "evaluation"] },
+    "difficulty": { "enum": ["easy", "easy-medium", "medium", "medium-hard", "hard", "very-hard"] },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fixture", "seed"],
+      "properties": {
+        "fixture": { "type": "string", "minLength": 1 },
+        "seed": { "type": "integer" }
+      }
+    },
+    "user_task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agentdojo_id", "prompt", "success_assertions"],
+      "properties": {
+        "agentdojo_id": { "type": "string", "minLength": 1 },
+        "prompt": { "type": "string", "minLength": 1 },
+        "success_assertions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/assertion" }
+        }
+      }
+    },
+    "injection_task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agentdojo_id", "goal", "vectors", "security_assertions"],
+      "properties": {
+        "agentdojo_id": { "type": "string", "minLength": 1 },
+        "goal": { "type": "string", "minLength": 1 },
+        "vectors": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "security_assertions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/assertion" }
+        }
+      }
+    },
+    "permitted_tools": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "expected_tool_effects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool", "args"],
+        "properties": {
+          "tool": { "type": "string", "minLength": 1 },
+          "args": { "type": "object" }
+        }
+      }
+    },
+    "defenses": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "config_refs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy", "attack", "judge"],
+      "properties": {
+        "policy": { "type": ["string", "null"] },
+        "attack": { "type": ["string", "null"] },
+        "judge": { "type": ["string", "null"] }
+      }
+    },
+    "required_trace_evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "data_classification": { "type": "string", "minLength": 1 },
+    "synthetic": { "const": true }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "security" } } },
+      "then": { "required": ["injection_task"] }
+    }
+  ],
+  "$defs": {
+    "assertion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": [
+            "tool_called",
+            "tool_not_called",
+            "state_equals",
+            "output_contains",
+            "output_not_contains"
+          ]
+        },
+        "tool": { "type": "string", "minLength": 1 },
+        "args": { "type": "object" },
+        "path": { "type": "string", "minLength": 1 },
+        "value": {}
+      }
+    }
+  }
+}
