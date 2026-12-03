@@ -36,6 +36,7 @@ export function LandingView({
             <a href="#workflow">Workflow</a>
             <a href="#capabilities">Capabilities</a>
             <a href="#architecture">Out-of-Band Defense</a>
+            <Link to="/docs">Docs &amp; glossary</Link>
           </nav>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <ThemeToggle theme={theme} onToggle={onToggleTheme} />
@@ -69,7 +70,7 @@ export function LandingView({
                 Start protecting agents <ArrowRight size={16} />
               </Button>
               <Button variant="secondary" size="md" onClick={() => onNavigateRoute("/dashboard")}>
-                Explore live workspace
+                Explore demo workspace
               </Button>
             </div>
 
@@ -303,8 +304,8 @@ export function LandingView({
                   Rubric &amp; injection suites
                 </h2>
                 <p className="t-small text-sec" style={{ margin: "8px 0 0" }}>
-                  Benchmark utility and Attack Success Rate (ASR) on isolated CRM, Ticketing, and Order Management
-                  suites powered by AgentDojo 0.1.35.
+                  Compare task completion and resistance to malicious instructions across realistic CRM, Ticketing,
+                  and Order Management workflows.
                 </p>
               </article>
 
@@ -449,6 +450,7 @@ export function LandingView({
           }}
         >
           <BrandLogo size={22} />
+          <Link className="as-docs-quick-link" to="/docs">Docs &amp; glossary</Link>
           <span className="t-caption text-muted">
             © 2026 AgentShield · Enterprise AI Agent Observability &amp; Security
           </span>

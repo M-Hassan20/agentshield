@@ -28,6 +28,8 @@ import {
   Users,
   WifiOff,
   X,
+  RotateCcw,
+  ArrowRight,
 } from "lucide-react";
 import {
   BLIND_LABELING_QUEUE,
@@ -68,7 +70,8 @@ import {
   SignUpView,
   VerifyEmailView,
 } from "./views/LandingAndSignIn";
-import { AgentsView, OverviewView } from "./views/OverviewAndAgents";
+import { AdminOverviewView, AgentsView, OverviewView } from "./views/OverviewAndAgents";
+import { GuideView } from "./views/Guide";
 import { AdminOnlyGate, DataSharingPrivacyView, UsersAndInvitationsView } from "./views/PrivacyAndAdmin";
 import { EvaluationsView, TracesView } from "./views/TracesAndEvals";
 import {
@@ -86,16 +89,17 @@ const NAV_ITEMS: {
   icon: typeof LayoutDashboard;
   group?: string;
   adminOnly?: boolean;
+  userOnly?: boolean;
 }[] = [
   { path: "/dashboard", key: "dashboard", label: "Dashboard", icon: LayoutDashboard, group: "Observe" },
-  { path: "/agents", key: "agents", label: "Agents", icon: Bot },
-  { path: "/traces", key: "traces", label: "Traces", icon: Activity },
-  { path: "/evaluations", key: "evaluations", label: "Evaluations", icon: Gauge, group: "Evaluate & Test" },
-  { path: "/security", key: "security", label: "Security", icon: Shield },
+  { path: "/agents", key: "agents", label: "Agents", icon: Bot, userOnly: true },
+  { path: "/traces", key: "traces", label: "Traces", icon: Activity, userOnly: true },
+  { path: "/evaluations", key: "evaluations", label: "Evaluations", icon: Gauge, group: "Evaluate & Test", userOnly: true },
+  { path: "/security", key: "security", label: "Security", icon: Shield, userOnly: true },
   { path: "/corpus", key: "corpus", label: "Corpus", icon: FlaskConical },
   { path: "/circuit-breaker", key: "breaker", label: "Circuit breaker", icon: LockKeyhole, group: "Govern & Privacy" },
   { path: "/privacy", key: "privacy", label: "Data sharing & privacy", icon: ShieldCheck },
-  { path: "/labeling", key: "labeling", label: "Labeling", icon: Fingerprint, group: "Admin Workspace", adminOnly: true },
+  { path: "/labeling", key: "labeling", label: "Labeling", icon: Fingerprint, group: "Workspace administration", adminOnly: true },
   { path: "/calibration", key: "calibration", label: "Calibration", icon: Sparkles, adminOnly: true },
   { path: "/admin/users", key: "users", label: "Users & invitations", icon: Users, adminOnly: true },
 ];
@@ -134,11 +138,6 @@ function WorkspaceShell({
   agents,
   filteredRunsCount,
   filteredTripsCount,
-  timeRange,
-  onTimeRangeChange,
-  agentFilter,
-  onAgentFilterChange,
-  secondsSincePoll,
   simulateOffline,
   onToggleOffline,
   toast,
@@ -146,6 +145,13 @@ function WorkspaceShell({
   showHelpModal,
   onToggleHelpModal,
   onSignOut,
+  onResetDemo,
+  walkthroughOpen,
+  walkthroughStep,
+  onStartWalkthrough,
+  onCloseWalkthrough,
+  onWalkthroughNext,
+  onWalkthroughPrevious,
 }: {
   theme: ThemeMode;
   onToggleTheme: () => void;
@@ -155,11 +161,6 @@ function WorkspaceShell({
   agents: AgentRecord[];
   filteredRunsCount: number;
   filteredTripsCount: number;
-  timeRange: "24h" | "7d" | "30d";
-  onTimeRangeChange: (v: "24h" | "7d" | "30d") => void;
-  agentFilter: string;
-  onAgentFilterChange: (v: string) => void;
-  secondsSincePoll: number;
   simulateOffline: boolean;
   onToggleOffline: () => void;
   toast: string | null;
@@ -167,6 +168,13 @@ function WorkspaceShell({
   showHelpModal: boolean;
   onToggleHelpModal: (open: boolean) => void;
   onSignOut: () => void;
+  onResetDemo: () => void;
+  walkthroughOpen: boolean;
+  walkthroughStep: number;
+  onStartWalkthrough: () => void;
+  onCloseWalkthrough: () => void;
+  onWalkthroughNext: () => void;
+  onWalkthroughPrevious: () => void;
 }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -180,7 +188,7 @@ function WorkspaceShell({
         </div>
 
         <nav className="as-nav-list">
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.filter((item) => (!item.adminOnly || userRole === "admin") && (!item.userOnly || userRole === "user")).map((item) => {
             const count =
               item.key === "agents"
                 ? agents.filter((a) => a.status !== "deleted").length
@@ -200,11 +208,6 @@ function WorkspaceShell({
                 >
                   <item.icon size={16} />
                   <span>{item.label}</span>
-                  {item.adminOnly && (
-                    <span className="as-nav-count" title="Administrator role required">
-                      Admin
-                    </span>
-                  )}
                   {count !== undefined && <span className="as-nav-count">{count}</span>}
                 </NavLink>
               </div>
@@ -216,12 +219,12 @@ function WorkspaceShell({
           <div className="as-demo-box">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
               <span className="t-caption" style={{ fontWeight: 600 }}>
-                Simulated Environment
+                Demo workspace
               </span>
               <Badge variant="info">Sandbox</Badge>
             </div>
             <span className="t-caption text-muted">
-              Sample CRM, Ticketing &amp; Orders workflows. No live customer systems connected.
+              Sample data · actions stay in this browser.
             </span>
           </div>
 
@@ -239,6 +242,9 @@ function WorkspaceShell({
               </div>
               <Badge variant={userRole === "admin" ? "info" : "neutral"}>{userRole}</Badge>
             </div>
+            <Button variant="ghost" size="sm" onClick={onResetDemo} title="Restore the original sample scenario">
+              <RotateCcw size={14} /> Reset demo
+            </Button>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
               <Button variant="secondary" size="sm" onClick={onToggleRole} title="Preview User vs Admin RBAC">
                 Switch to {userRole === "admin" ? "User" : "Admin"}
@@ -272,32 +278,6 @@ function WorkspaceShell({
               <Menu size={18} />
             </button>
 
-            <select
-              className="as-filter-select"
-              value={timeRange}
-              onChange={(e) => onTimeRangeChange(e.target.value as "24h" | "7d" | "30d")}
-              aria-label="Global time-range filter"
-            >
-              <option value="24h">Time: Last 24h</option>
-              <option value="7d">Time: Last 7 days</option>
-              <option value="30d">Time: Last 30 days</option>
-            </select>
-
-            <select
-              className="as-filter-select"
-              value={agentFilter}
-              onChange={(e) => onAgentFilterChange(e.target.value)}
-              aria-label="Global agent filter"
-            >
-              <option value="all">Agent: All ({agents.filter((a) => a.status !== "deleted").length})</option>
-              {agents
-                .filter((a) => a.status !== "deleted")
-                .map((a) => (
-                  <option key={a.agent_id} value={a.agent_id}>
-                    Agent: {a.name}
-                  </option>
-                ))}
-            </select>
           </div>
 
           <div className="as-topbar-right">
@@ -316,7 +296,7 @@ function WorkspaceShell({
                 }}
               />
               <span className="tabular">
-                {simulateOffline ? "Backend offline" : `Updated ${secondsSincePoll}s ago · poll 5s`}
+                {simulateOffline ? "Outage preview active" : "Demo mode · sample data"}
               </span>
             </button>
 
@@ -340,12 +320,12 @@ function WorkspaceShell({
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <WifiOff size={16} style={{ color: "var(--status-warning)" }} />
                 <span>
-                  <strong>Connection lost — retrying every 5s.</strong> Cached views remain readable and out-of-band
-                  circuit breakers continue enforcing the last signed policy snapshot.
+                  <strong>Simulated outage scenario.</strong> This preview illustrates how cached views and
+                  out-of-band enforcement are intended to behave; it does not change a live connection.
                 </span>
               </div>
               <Button variant="secondary" size="sm" onClick={onToggleOffline}>
-                Restore connection
+                End preview
               </Button>
             </div>
           </div>
@@ -428,6 +408,61 @@ function WorkspaceShell({
           </section>
         </div>
       )}
+
+      {walkthroughOpen && (
+        <WalkthroughModal
+          steps={userRole === "admin" ? ADMIN_WALKTHROUGH_STEPS : WALKTHROUGH_STEPS}
+          step={walkthroughStep}
+          onClose={onCloseWalkthrough}
+          onNext={onWalkthroughNext}
+          onPrevious={onWalkthroughPrevious}
+        />
+      )}
+    </div>
+  );
+}
+
+const WALKTHROUGH_STEPS = [
+  { title: "Start with the overview", path: "/dashboard", description: "See the sample workspace at a glance: agent activity, run health, and notable security events.", action: "View overview" },
+  { title: "Meet the agent", path: "/agents", description: "The registry shows which agents are monitored and how they connect to their tools.", action: "Open agent registry" },
+  { title: "Follow one run", path: "/traces", description: "A trace is the step-by-step record of one agent run, including model and tool activity.", action: "Inspect a trace" },
+  { title: "See how it is challenged", path: "/security", description: "Security suites replay adversarial scenarios to show whether the agent resists unsafe instructions.", action: "View security results" },
+  { title: "Finish with enforcement", path: "/circuit-breaker", description: "A circuit breaker applies runtime rules when a run crosses a safety or reliability threshold.", action: "View breaker policy" },
+];
+
+const ADMIN_WALKTHROUGH_STEPS = [
+  { title: "Start with workspace operations", path: "/dashboard", description: "Review workspace access, test catalog readiness, and evaluation quality at a glance.", action: "Open admin overview" },
+  { title: "Review the test catalog", path: "/corpus", description: "Inspect suite versions, validation results, and the tasks included in each suite.", action: "Open suite catalog" },
+  { title: "Check evaluation quality", path: "/calibration", description: "Review calibration reports and see where additional labels or review are needed.", action: "Open calibration" },
+  { title: "Review data access", path: "/privacy", description: "See which owners have granted temporary support access and when that access expires.", action: "Open privacy access" },
+  { title: "Set workspace guardrails", path: "/circuit-breaker", description: "Configure the default policy used by agents that do not have their own policy.", action: "Open default policy" },
+];
+
+function WalkthroughModal({ steps, step, onClose, onNext, onPrevious }: { steps: { title: string; path: string; description: string; action: string }[]; step: number; onClose: () => void; onNext: () => void; onPrevious: () => void }) {
+  const current = steps[step];
+  const navigate = useNavigate();
+  return (
+    <div className="as-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="as-modal as-walkthrough-modal" role="dialog" aria-modal="true" aria-labelledby="walkthrough-title">
+        <div className="as-card-header">
+          <div><div className="t-eyebrow">Guided demo · Step {step + 1} of {steps.length}</div><h2 id="walkthrough-title" className="t-h2" style={{ marginTop: 5 }}>{current.title}</h2></div>
+          <button type="button" className="as-icon-btn" onClick={onClose} aria-label="Close walkthrough"><X size={16} /></button>
+        </div>
+        <div className="as-card-body">
+          <div className="as-walkthrough-progress" aria-label={`Step ${step + 1} of ${steps.length}`}>
+            {steps.map((item, index) => <span key={item.path} className={index <= step ? "as-walkthrough-progress-active" : ""} />)}
+          </div>
+          <p className="t-body text-sec as-walkthrough-copy">{current.description}</p>
+          <div className="as-demo-note"><strong>Sample workspace</strong><span>This walkthrough uses local demo data. No live agent or backend is connected.</span></div>
+        </div>
+        <div className="as-card-footer">
+          <Button variant="ghost" size="md" onClick={onPrevious} disabled={step === 0}>Back</Button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <Button variant="secondary" size="md" onClick={() => navigate(current.path)}>{current.action}</Button>
+            <Button variant="primary" size="md" onClick={onNext}>{step === steps.length - 1 ? "Finish" : <>Next <ArrowRight size={15} /></>}</Button>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
@@ -442,7 +477,7 @@ export default function App() {
     } catch {
       /* ignore storage errors */
     }
-    return "dark";
+    return "light";
   });
 
   useEffect(() => {
@@ -459,9 +494,9 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<string>("hassan@agentshield.dev");
   const [userRole, setUserRole] = useState<UserRole>("user");
   const [agentFilter, setAgentFilter] = useState<string>("all");
-  const [timeRange, setTimeRange] = useState<"24h" | "7d" | "30d">("7d");
-  const [secondsSincePoll, setSecondsSincePoll] = useState<number>(1);
   const [simulateOffline, setSimulateOffline] = useState<boolean>(false);
+  const [walkthroughOpen, setWalkthroughOpen] = useState(false);
+  const [walkthroughStep, setWalkthroughStep] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
 
@@ -489,28 +524,46 @@ export default function App() {
     });
   };
 
-  useEffect(() => {
-    if (simulateOffline) return;
-    const id = window.setInterval(() => {
-      setSecondsSincePoll((prev) => (prev >= 5 ? 0 : prev + 1));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [simulateOffline]);
+  const resetDemo = () => {
+    setAgents(INITIAL_AGENTS);
+    setEvaluations(INITIAL_EVALUATIONS);
+    setSuiteRuns(SUITE_RUNS);
+    setSuites(INITIAL_SUITES);
+    setPolicies(INITIAL_POLICIES);
+    setConsents(INITIAL_CONSENTS);
+    setUsers(INITIAL_USERS);
+    setInvitations(INITIAL_INVITATIONS);
+    setUnverifiedEmails([]);
+    setAdminPasswordChanged(false);
+    setAuthNotice(null);
+    setPendingPasswordChangeEmail("iammhassan1120@gmail.com");
+    setBreakerAgentId(INITIAL_AGENTS[0].agent_id);
+    setAgentFilter("all");
+    setSimulateOffline(false);
+    setUserRole("user");
+    setCurrentUser("hassan@agentshield.dev");
+    setToast("Demo reset to the original sample scenario.");
+    navigate("/dashboard");
+  };
 
   const filteredRuns = useMemo(() => {
+    const allowedAgentIds = new Set(consents
+      .filter((grant) => grant.purpose === "support_access" && grant.is_active && (!grant.expires_at || Date.parse(grant.expires_at) > Date.now()))
+      .map((grant) => grant.agent_id));
     return runs.filter((r) => {
+      if (userRole === "admin" && !allowedAgentIds.has(r.agent_id)) return false;
       if (agentFilter !== "all" && r.agent_id !== agentFilter) return false;
-      if (timeRange === "24h" && r.time_window !== "24h") return false;
       return true;
     });
-  }, [runs, agentFilter, timeRange]);
+  }, [runs, agentFilter, userRole, consents]);
 
   const filteredTrips = useMemo(() => {
     return BREAKER_TRIPS.filter((t) => (agentFilter === "all" ? true : t.agent_id === agentFilter));
   }, [agentFilter]);
 
   const inspectRun = (runId: string, step?: number) => {
-    navigate(step ? `/traces/${runId}?step=${step}` : `/traces/${runId}`);
+    const base = userRole === "admin" ? "/support/traces" : "/traces";
+    navigate(step ? `${base}/${runId}?step=${step}` : `${base}/${runId}`);
   };
 
   /* Domain Actions */
@@ -866,6 +919,7 @@ export default function App() {
 
   const handleSavePolicy = (input: {
     agentId: string;
+    scope: "default" | "agent";
     callCap: number;
     rules: PolicyRuleConfig[];
     blockedTools: string[];
@@ -876,8 +930,8 @@ export default function App() {
         ok: false,
         error: {
           code: "validation_failed",
-          message: `Mandatory call_cap must be a whole integer >= 1 (got '${input.callCap}').`,
-          fix: "Set call_cap to a positive integer (default 200). call_cap cannot be disabled (FR-113).",
+          message: `The per-run tool-call limit must be a whole number greater than zero (got '${input.callCap}').`,
+          fix: "Enter a positive whole number for the per-run tool-call limit.",
         },
       };
     }
@@ -892,10 +946,12 @@ export default function App() {
         },
       };
     }
-    const nextVer = Math.max(...policies.map((p) => p.version)) + 1;
+    const relevantPolicies = policies.filter((p) => p.scope === input.scope && (input.scope === "default" || p.agent_id === input.agentId));
+    const nextVer = Math.max(0, ...relevantPolicies.map((p) => p.version)) + 1;
     const nextRecord: PolicyVersionRecord = {
       version: nextVer,
-      agent_id: input.agentId,
+      agent_id: input.scope === "default" ? "__default__" : input.agentId,
+      scope: input.scope,
       is_active: true,
       call_cap: input.callCap,
       fail_mode: input.failMode,
@@ -905,27 +961,47 @@ export default function App() {
       signature_preview: `ed25519:${Math.random().toString(36).slice(2, 14)}9kQ2x7L1pW4...`,
       rules: input.rules,
     };
-    setPolicies((prev) => [nextRecord, ...prev.map((p) => ({ ...p, is_active: false }))]);
-    setAgents((prev) =>
-      prev.map((a) => (a.agent_id === input.agentId ? { ...a, active_policy_version: nextVer } : a)),
-    );
+    setPolicies((prev) => [nextRecord, ...prev.map((p) => ({ ...p, is_active: p.scope === input.scope && (input.scope === "default" || p.agent_id === input.agentId) ? false : p.is_active }))]);
+    if (input.scope === "agent") {
+      setAgents((prev) => prev.map((a) => (a.agent_id === input.agentId ? { ...a, active_policy_version: nextVer } : a)));
+    } else {
+      const customAgentIds = new Set(policies.filter((policy) => policy.scope === "agent" && policy.is_active).map((policy) => policy.agent_id));
+      setAgents((prev) => prev.map((agent) => customAgentIds.has(agent.agent_id) ? agent : { ...agent, active_policy_version: nextVer }));
+    }
     return { ok: true, newVersion: nextVer };
   };
 
-  const handleRestorePolicy = (version: number) => {
-    const nextVer = Math.max(...policies.map((p) => p.version)) + 1;
-    const target = policies.find((p) => p.version === version);
+  const handleRestorePolicy = (version: number, scope: "default" | "agent", agentId: string) => {
+    const target = policies.find((p) => p.version === version && p.scope === scope && (scope === "default" || p.agent_id === agentId));
     if (!target) return;
+    const relevantPolicies = policies.filter((p) => p.scope === scope && (scope === "default" || p.agent_id === agentId));
+    const nextVer = Math.max(0, ...relevantPolicies.map((p) => p.version)) + 1;
     const restored: PolicyVersionRecord = {
       ...target,
       version: nextVer,
+      agent_id: scope === "default" ? "__default__" : agentId,
       is_active: true,
       saved_by: `${currentUser} (restored v${version})`,
       created_at: "Just now",
-      rules: target.rules.length ? target.rules : policies[0].rules,
+      rules: target.rules.length
+        ? target.rules
+        : (relevantPolicies.find((policy) => policy.rules.length > 0)?.rules ?? policies.find((policy) => policy.scope === "default")?.rules ?? []),
     };
-    setPolicies((prev) => [restored, ...prev.map((p) => ({ ...p, is_active: false }))]);
+    setPolicies((prev) => [restored, ...prev.map((p) => ({ ...p, is_active: p.scope === scope && (scope === "default" || p.agent_id === agentId) ? false : p.is_active }))]);
+    if (scope === "default") {
+      const customAgentIds = new Set(policies.filter((policy) => policy.scope === "agent" && policy.is_active).map((policy) => policy.agent_id));
+      setAgents((prev) => prev.map((agent) => customAgentIds.has(agent.agent_id) ? agent : { ...agent, active_policy_version: nextVer }));
+    } else {
+      setAgents((prev) => prev.map((agent) => agent.agent_id === agentId ? { ...agent, active_policy_version: nextVer } : agent));
+    }
     setToast(`Restored Policy v${version} as new active Policy v${nextVer}.`);
+  };
+
+  const handleUseDefaultPolicy = (agentId: string) => {
+    setPolicies((prev) => prev.map((policy) => policy.scope === "agent" && policy.agent_id === agentId ? { ...policy, is_active: false } : policy));
+    const fallback = policies.find((policy) => policy.scope === "default" && policy.is_active);
+    if (fallback) setAgents((prev) => prev.map((agent) => agent.agent_id === agentId ? { ...agent, active_policy_version: fallback.version } : agent));
+    setToast("This agent now uses the workspace default policy.");
   };
 
   return (
@@ -940,6 +1016,9 @@ export default function App() {
           />
         }
       />
+
+      <Route path="/docs" element={<GuideView onNavigate={(path) => navigate(path)} />} />
+      <Route path="/guide" element={<Navigate to="/docs" replace />} />
 
       <Route
         path="/sign-in"
@@ -1102,11 +1181,6 @@ export default function App() {
             agents={agents}
             filteredRunsCount={filteredRuns.length}
             filteredTripsCount={filteredTrips.length}
-            timeRange={timeRange}
-            onTimeRangeChange={setTimeRange}
-            agentFilter={agentFilter}
-            onAgentFilterChange={setAgentFilter}
-            secondsSincePoll={secondsSincePoll}
             simulateOffline={simulateOffline}
             onToggleOffline={() => setSimulateOffline((v) => !v)}
             toast={toast}
@@ -1114,18 +1188,32 @@ export default function App() {
             showHelpModal={showHelpModal}
             onToggleHelpModal={setShowHelpModal}
             onSignOut={() => navigate("/sign-in")}
+            onResetDemo={resetDemo}
+            walkthroughOpen={walkthroughOpen}
+            walkthroughStep={walkthroughStep}
+            onStartWalkthrough={() => { setWalkthroughStep(0); setWalkthroughOpen(true); }}
+            onCloseWalkthrough={() => setWalkthroughOpen(false)}
+            onWalkthroughNext={() => { const steps = userRole === "admin" ? ADMIN_WALKTHROUGH_STEPS : WALKTHROUGH_STEPS; if (walkthroughStep >= steps.length - 1) setWalkthroughOpen(false); else { const next = walkthroughStep + 1; setWalkthroughStep(next); navigate(steps[next].path); } }}
+            onWalkthroughPrevious={() => { const steps = userRole === "admin" ? ADMIN_WALKTHROUGH_STEPS : WALKTHROUGH_STEPS; const prev = Math.max(0, walkthroughStep - 1); setWalkthroughStep(prev); navigate(steps[prev].path); }}
           />
         }
       >
         <Route
           path="/dashboard"
           element={
-            <OverviewView
+            userRole === "admin" ? <AdminOverviewView
+              users={users}
+              invitations={invitations}
+              suites={suites}
+              reports={CALIBRATION_REPORTS}
+              onNavigateRoute={(path) => navigate(path)}
+            /> : <OverviewView
               runs={filteredRuns}
               agents={agents.filter((a) => a.status !== "deleted")}
               trips={filteredTrips}
               onNavigateRoute={(path) => navigate(path)}
               onInspectRun={(id) => inspectRun(id)}
+              onStartWalkthrough={() => { setWalkthroughStep(0); setWalkthroughOpen(true); }}
             />
           }
         />
@@ -1133,7 +1221,7 @@ export default function App() {
         <Route
           path="/agents"
           element={
-            <AgentsView
+            userRole === "admin" ? <Navigate to="/dashboard" replace /> : <AgentsView
               agents={agents}
               onAddAgent={handleAddAgent}
               onToggleAgentStatus={handleToggleAgentStatus}
@@ -1149,9 +1237,18 @@ export default function App() {
         />
 
         <Route
+        path="/support/traces"
+        element={userRole === "admin" ? <TracesRouteWrapper runs={filteredRuns} onSelectRun={(id) => navigate(`/support/traces/${id}`)} onNavigateRoute={(path) => navigate(path)} /> : <Navigate to="/dashboard" replace />}
+      />
+      <Route
+        path="/support/traces/:runId"
+        element={userRole === "admin" ? <TracesRouteWrapper runs={filteredRuns} onSelectRun={(id) => navigate(`/support/traces/${id}`)} onNavigateRoute={(path) => navigate(path)} /> : <Navigate to="/dashboard" replace />}
+      />
+
+      <Route
           path="/traces"
           element={
-            <TracesRouteWrapper
+            userRole === "admin" ? <Navigate to="/dashboard" replace /> : <TracesRouteWrapper
               runs={filteredRuns}
               onSelectRun={(id) => navigate(`/traces/${id}`)}
               onNavigateRoute={(path) => navigate(path)}
@@ -1162,7 +1259,7 @@ export default function App() {
         <Route
           path="/traces/:runId"
           element={
-            <TracesRouteWrapper
+            userRole === "admin" ? <Navigate to="/dashboard" replace /> : <TracesRouteWrapper
               runs={filteredRuns}
               onSelectRun={(id) => navigate(`/traces/${id}`)}
               onNavigateRoute={(path) => navigate(path)}
@@ -1173,7 +1270,7 @@ export default function App() {
         <Route
           path="/evaluations"
           element={
-            <EvaluationsView
+            userRole === "admin" ? <Navigate to="/dashboard" replace /> : <EvaluationsView
               runs={runs}
               evaluations={evaluations}
               userRole={userRole}
@@ -1186,7 +1283,7 @@ export default function App() {
         <Route
           path="/security"
           element={
-            <SecurityView
+            userRole === "admin" ? <Navigate to="/dashboard" replace /> : <SecurityView
               suiteRuns={suiteRuns}
               suites={suites}
               agents={agents}
@@ -1274,8 +1371,9 @@ export default function App() {
           element={
             <DataSharingPrivacyView
               agents={agents}
-              consents={consents}
+              consents={userRole === "admin" ? consents : consents.filter((grant) => grant.owner_email.toLowerCase() === currentUser.toLowerCase())}
               currentUserEmail={currentUser}
+              userRole={userRole}
               onGrantConsent={(agentId, purpose, days) => {
                 const ag = agents.find((a) => a.agent_id === agentId);
                 const created: ConsentGrantRecord = {
@@ -1285,7 +1383,7 @@ export default function App() {
                   owner_email: currentUser,
                   purpose,
                   granted_at: "Just now",
-                  expires_at: purpose === "support_access" ? `In ${days ?? 7} day(s)` : null,
+                  expires_at: purpose === "support_access" ? new Date(Date.now() + (days ?? 7) * 86_400_000).toISOString() : null,
                   revoked_at: null,
                   is_active: true,
                 };
@@ -1304,6 +1402,10 @@ export default function App() {
                   ),
                 );
                 setToast("Consent revoked immediately.");
+              }}
+              onOpenAgentTraces={(agentId) => {
+                setAgentFilter(agentId);
+                navigate(userRole === "admin" ? "/support/traces" : "/traces");
               }}
             />
           }
@@ -1380,12 +1482,15 @@ export default function App() {
           element={
             <CircuitBreakerView
               agents={agents}
-              policies={policies}
+              userRole={userRole}
+              policies={userRole === "admin" ? policies.filter((policy) => policy.scope === "default") : policies.filter((policy) => policy.scope === "agent")}
+              defaultPolicy={policies.find((policy) => policy.scope === "default" && policy.is_active) ?? policies.find((policy) => policy.scope === "default")!}
               trips={filteredTrips}
               selectedAgentId={breakerAgentId}
               onSelectAgent={setBreakerAgentId}
               onSavePolicy={handleSavePolicy}
               onRestoreVersion={handleRestorePolicy}
+              onUseDefault={handleUseDefaultPolicy}
               onInspectRun={(id) => inspectRun(id)}
             />
           }

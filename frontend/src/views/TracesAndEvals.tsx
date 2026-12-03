@@ -206,6 +206,7 @@ export function TracesView({
                 <Button
                   variant={pinnedRuns[activeRun.run_id] ? "primary" : "secondary"}
                   size="sm"
+                  title="Demo only: marks this individual run as retained. It does not pin an agent."
                   onClick={() =>
                     setPinnedRuns((prev) => ({
                       ...prev,
@@ -213,7 +214,7 @@ export function TracesView({
                     }))
                   }
                 >
-                  {pinnedRuns[activeRun.run_id] ? "Pinned (retention-exempt)" : "Pin run"}
+                  {pinnedRuns[activeRun.run_id] ? "Run pinned" : "Pin run"}
                 </Button>
                 {activeRun.evaluation_id && (
                   <Button variant="secondary" size="sm" onClick={() => onNavigateRoute("/evaluations")}>

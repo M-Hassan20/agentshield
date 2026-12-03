@@ -4,13 +4,17 @@ import {
   ArrowRight,
   Copy,
   KeyRound,
+  Users,
+  FlaskConical,
+  ClipboardCheck,
+  Clock3,
   Plus,
   RefreshCw,
   ShieldAlert,
   Trash2,
   X,
 } from "lucide-react";
-import type { AgentRecord, BreakerTripRecord, RunRecord } from "../data/mockData";
+import type { AdminInvitationRecord, AgentRecord, BreakerTripRecord, CalibrationReportRecord, RunRecord, SuitePackageRecord, WorkspaceUserRecord } from "../data/mockData";
 import {
   Badge,
   Button,
@@ -21,18 +25,56 @@ import {
   TraceIdChip,
 } from "../components/ui";
 
+export function AdminOverviewView({ users, invitations, suites, reports, onNavigateRoute }: {
+  users: WorkspaceUserRecord[];
+  invitations: AdminInvitationRecord[];
+  suites: SuitePackageRecord[];
+  reports: CalibrationReportRecord[];
+  onNavigateRoute: (path: string) => void;
+}) {
+  const activeUsers = users.filter((user) => user.is_active).length;
+  const pendingInvites = invitations.filter((invite) => invite.status === "pending").length;
+  const availableSuites = suites.filter((suite) => suite.check_status === "available").length;
+  const reviewSuites = suites.filter((suite) => suite.check_status === "failed" || suite.check_status === "checking");
+  const criteria = reports.flatMap((report) => report.criteria);
+  const belowTarget = criteria.filter((criterion) => criterion.status === "below_target").length;
+  const insufficient = criteria.filter((criterion) => criterion.status === "insufficient_data").length;
+  const suiteGroups = ["crm", "ticketing", "order_management", "banking"].map((domain) => ({
+    domain: domain.replaceAll("_", " "),
+    total: suites.filter((suite) => suite.domain === domain).length,
+    ready: suites.filter((suite) => suite.domain === domain && suite.check_status === "available").length,
+    review: suites.filter((suite) => suite.domain === domain && ["failed", "checking"].includes(suite.check_status)).length,
+  }));
+  return <div className="as-page">
+    <div className="as-page-header"><div><div className="t-eyebrow">Workspace operations</div><h1 className="t-h1" style={{ marginTop: 4 }}>Administration overview</h1><p className="t-body text-sec" style={{ margin: "4px 0 0", maxWidth: 650 }}>Monitor workspace access, test catalog readiness, and evaluation quality from one place.</p></div><div className="as-page-header-actions"><Button variant="secondary" onClick={() => onNavigateRoute("/admin/users")}><Users size={15}/> Manage workspace access</Button><Button variant="primary" onClick={() => onNavigateRoute("/corpus")}><FlaskConical size={15}/> Review test catalog</Button></div></div>
+    <div className="as-grid-4">
+      <StatCard label="Active workspace users" value={`${activeUsers}`} subtext="Accounts currently enabled" />
+      <StatCard label="Pending invitations" value={`${pendingInvites}`} subtext="Awaiting acceptance" deltaTone={pendingInvites ? "warn" : "good"} />
+      <StatCard label="Available test suites" value={`${availableSuites} / ${suites.length}`} subtext="Ready for user evaluations" />
+      <StatCard label="Calibration items to review" value={`${belowTarget + insufficient}`} subtext={`${belowTarget} below target · ${insufficient} need more labels`} deltaTone={belowTarget + insufficient ? "warn" : "good"} />
+    </div>
+    <div className="as-grid-2">
+      <section className="as-card"><div className="as-card-header"><div><h2 className="t-h3">Test catalog readiness</h2><p className="t-caption text-muted">Suite availability by test area</p></div><FlaskConical size={17} color="var(--primary)"/></div><div className="as-card-body" style={{display:"grid",gap:16}}>{suiteGroups.map((group) => <div key={group.domain}><div style={{display:"flex",justifyContent:"space-between",gap:10}} className="t-small"><strong style={{textTransform:"capitalize"}}>{group.domain}</strong><span className="text-sec">{group.ready} ready of {group.total}{group.review > 0 ? ` · ${group.review} to review` : ""}</span></div><div style={{height:8,marginTop:7,borderRadius:99,background:"var(--surface-raised)",overflow:"hidden"}}><div style={{height:"100%",width:`${group.total ? group.ready/group.total*100 : 0}%`,background:"var(--primary)"}}/></div></div>)}{reviewSuites.length > 0 && <div className="as-banner as-banner-warn"><span>{reviewSuites.length} suite version{reviewSuites.length===1?"":"s"} need attention before becoming available.</span><Button variant="secondary" size="sm" onClick={()=>onNavigateRoute("/corpus")}>Review</Button></div>}</div></section>
+      <section className="as-card"><div className="as-card-header"><div><h2 className="t-h3">Evaluation quality</h2><p className="t-caption text-muted">Calibration coverage across saved reports</p></div><ClipboardCheck size={17} color="var(--primary)"/></div><div className="as-card-body" style={{display:"grid",gap:12}}>{reports.map((report)=><div key={report.report_id} style={{padding:12,border:"1px solid var(--border)",borderRadius:"var(--radius-control)"}}><div style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"center"}}><strong className="t-small">{report.label}</strong><Badge variant={report.is_frozen?"pass":"info"}>{report.is_frozen?"Frozen":"In progress"}</Badge></div><div className="t-caption text-muted" style={{marginTop:5}}>{report.criteria.length} criteria · {report.criteria.reduce((sum,item)=>sum+item.n,0)} labeled samples</div></div>)}{reports.length===0&&<p className="t-small text-muted">No calibration reports are available yet.</p>}<Button variant="secondary" onClick={()=>onNavigateRoute("/calibration")}><Clock3 size={14}/> Open calibration reports</Button></div></section>
+    </div>
+    <section className="as-card"><div className="as-card-header"><div><h2 className="t-h3">Workspace access snapshot</h2><p className="t-caption text-muted">Account roles and invitation activity</p></div><Button variant="ghost" size="sm" onClick={()=>onNavigateRoute("/admin/users")}>View users &amp; invitations <ArrowRight size={13}/></Button></div><div className="as-table-wrap"><table className="as-table"><thead><tr><th>Role</th><th>Accounts</th><th>Enabled</th><th>Invitations pending</th></tr></thead><tbody>{(["admin","user"] as const).map((role)=><tr key={role}><td style={{textTransform:"capitalize",fontWeight:600}}>{role === "admin" ? "Administrator" : "User"}</td><td className="mono">{users.filter((user)=>user.role===role).length}</td><td className="mono">{users.filter((user)=>user.role===role&&user.is_active).length}</td><td>{role === "admin" ? pendingInvites : "—"}</td></tr>)}</tbody></table></div></section>
+  </div>;
+}
+
 export function OverviewView({
   runs,
   agents,
   trips,
   onNavigateRoute,
   onInspectRun,
+  onStartWalkthrough,
 }: {
   runs: RunRecord[];
   agents: AgentRecord[];
   trips: BreakerTripRecord[];
   onNavigateRoute: (path: string) => void;
   onInspectRun: (runId: string) => void;
+  onStartWalkthrough: () => void;
 }) {
   const activeAgents = agents.filter((a) => a.status === "active").length;
   const totalRuns = runs.length;
@@ -80,11 +122,14 @@ export function OverviewView({
               {activeAgents} active {activeAgents === 1 ? "agent" : "agents"}
             </span>
           </div>
-          <p className="t-body text-sec" style={{ margin: "4px 0 0" }}>
-            Aggregate telemetry, attack-attempt trends, and recent or tripped runs across your monitored agents.
+          <p className="t-body text-sec" style={{ margin: "4px 0 0", maxWidth: 650 }}>
+            See what your agents did, where risk appeared, and how AgentShield responded. This workspace uses sample data.
           </p>
         </div>
         <div className="as-page-header-actions">
+          <Button variant="secondary" size="md" onClick={onStartWalkthrough}>
+            <Activity size={15} /> Start walkthrough
+          </Button>
           <Button variant="secondary" size="md" onClick={() => onNavigateRoute("/traces")}>
             <Activity size={15} /> Open trace explorer
           </Button>
@@ -93,6 +138,15 @@ export function OverviewView({
           </Button>
         </div>
       </div>
+
+      <section className="as-demo-story" aria-label="How to read this dashboard">
+        <div className="as-demo-story-mark"><ShieldAlert size={18} /></div>
+        <div className="as-demo-story-copy">
+          <strong>A quick way to read this view</strong>
+          <span>Start with the activity, open a run to see what happened, then review the security result and its runtime policy.</span>
+        </div>
+        <button type="button" className="as-text-link" onClick={onStartWalkthrough}>Take the guided tour <ArrowRight size={14} /></button>
+      </section>
 
       {/* 4 Focused KPI Cards */}
       <div className="as-grid-4">
@@ -402,10 +456,11 @@ export function AgentsView({
       return;
     }
     setFormError(null);
-    setShowRegisterModal(false);
     if (res.issuedKey) {
+      setCopiedKey(false);
       setOneTimeKey({ agentName: name.trim(), fullKey: res.issuedKey });
     }
+    setShowRegisterModal(false);
     setName("");
     setDescription("");
   };
@@ -435,65 +490,6 @@ export function AgentsView({
           </Button>
         </div>
       </div>
-
-      {/* One-time API key banner */}
-      {oneTimeKey && (
-        <div
-          className="as-card"
-          style={{
-            borderColor: "var(--primary)",
-            backgroundColor: "var(--primary-subtle)",
-          }}
-        >
-          <div className="as-card-body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <KeyRound size={16} style={{ color: "var(--primary)" }} />
-                <strong style={{ color: "var(--text-primary)" }}>
-                  One-time API key issued for <span className="mono">{oneTimeKey.agentName}</span>
-                </strong>
-              </div>
-              <button
-                type="button"
-                className="as-icon-btn"
-                onClick={() => setOneTimeKey(null)}
-                aria-label="Dismiss one-time key"
-              >
-                <X size={15} />
-              </button>
-            </div>
-            <p className="t-small text-sec" style={{ margin: 0 }}>
-              Copy this 256-bit credential now. Only its SHA-256 hash and 8-character lookup prefix are stored—it will
-              never be displayed again.
-            </p>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <code
-                className="mono"
-                style={{
-                  padding: "6px 12px",
-                  borderRadius: "var(--radius-control)",
-                  backgroundColor: "var(--bg)",
-                  border: "1px solid var(--border)",
-                  color: "var(--primary)",
-                }}
-              >
-                {oneTimeKey.fullKey}
-              </code>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  navigator.clipboard?.writeText(oneTimeKey.fullKey).catch(() => {});
-                  setCopiedKey(true);
-                  setTimeout(() => setCopiedKey(false), 1500);
-                }}
-              >
-                <Copy size={13} /> {copiedKey ? "Copied!" : "Copy secret key"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
 
       <div className="as-split-main">
         {/* Agent List Table */}
@@ -712,6 +708,7 @@ export function AgentsView({
                     size="sm"
                     onClick={() => {
                       const fullKey = onIssueKey(selectedAgent.agent_id);
+                      setCopiedKey(false);
                       setOneTimeKey({ agentName: selectedAgent.name, fullKey });
                     }}
                   >
@@ -912,6 +909,38 @@ export function AgentsView({
                 </Button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+
+      {oneTimeKey && (
+        <div className="as-modal-backdrop as-key-modal-backdrop" role="presentation">
+          <section className="as-modal as-key-modal" role="dialog" aria-modal="true" aria-labelledby="one-time-key-title">
+            <div className="as-card-header">
+              <div>
+                <div className="as-key-modal-icon"><KeyRound size={19} /></div>
+                <div className="t-eyebrow" style={{ marginTop: 12 }}>One-time credential</div>
+                <h2 id="one-time-key-title" className="t-h2" style={{ marginTop: 4 }}>Save your API key</h2>
+              </div>
+              <button type="button" className="as-icon-btn" onClick={() => setOneTimeKey(null)} aria-label="Close one-time key"><X size={16} /></button>
+            </div>
+            <div className="as-card-body" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <p className="t-small text-sec" style={{ margin: 0 }}>The key for <strong className="mono">{oneTimeKey.agentName}</strong> is shown once. Copy it now; it cannot be viewed again after you close this window.</p>
+              <div className="as-key-value"><code className="mono">{oneTimeKey.fullKey}</code></div>
+              <Button variant="secondary" size="md" onClick={async () => {
+                try {
+                  if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+                  await navigator.clipboard.writeText(oneTimeKey.fullKey);
+                  setCopiedKey(true);
+                } catch {
+                  setCopiedKey(false);
+                }
+              }}><Copy size={15} /> {copiedKey ? "Copied to clipboard" : "Copy API key"}</Button>
+              <p className="t-caption text-muted" style={{ margin: 0 }}>Only a hashed version is retained in the demo agent record.</p>
+            </div>
+            <div className="as-card-footer" style={{ justifyContent: "flex-end" }}>
+              <Button variant="primary" size="md" onClick={() => { setOneTimeKey(null); setCopiedKey(false); }}>Done</Button>
+            </div>
           </section>
         </div>
       )}

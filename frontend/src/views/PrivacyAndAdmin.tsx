@@ -1,11 +1,14 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Activity,
+  ArrowRight,
   Check,
+  Clock3,
   Database,
   LockKeyhole,
   MailPlus,
   ShieldCheck,
+  ExternalLink,
   UserCheck,
   XCircle,
 } from "lucide-react";
@@ -57,29 +60,85 @@ export function DataSharingPrivacyView({
   agents,
   consents,
   currentUserEmail,
+  userRole,
   onGrantConsent,
   onRevokeConsent,
+  onOpenAgentTraces,
 }: {
   agents: AgentRecord[];
   consents: ConsentGrantRecord[];
   currentUserEmail: string;
+  userRole: UserRole;
   onGrantConsent: (agentId: string, purpose: "support_access" | "research_contribution", days?: number) => void;
   onRevokeConsent: (grantId: string) => void;
+  onOpenAgentTraces: (agentId: string) => void;
 }) {
   const activeAgents = agents.filter((a) => a.status !== "deleted");
   const [supportDays, setSupportDays] = useState<Record<string, number>>({});
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const remainingTime = (expiresAt: string | null) => {
+    if (!expiresAt) return "No expiry set";
+    const expiry = Date.parse(expiresAt);
+    if (!Number.isFinite(expiry)) return expiresAt;
+    const msLeft = expiry - now;
+    if (msLeft <= 0) return "Expired";
+    const hours = Math.floor(msLeft / 3_600_000);
+    const days = Math.floor(hours / 24);
+    const leftHours = hours % 24;
+    return days > 0 ? `${days}d ${leftHours}h left` : `${Math.max(1, leftHours)}h left`;
+  };
+
+  const expiryDate = (expiresAt: string | null) => {
+    if (!expiresAt) return "No expiry set";
+    const date = new Date(expiresAt);
+    return Number.isNaN(date.getTime())
+      ? expiresAt
+      : `${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(date)} UTC`;
+  };
+
+  const isCurrentGrant = (grant: ConsentGrantRecord) =>
+    grant.is_active && (!grant.expires_at || Date.parse(grant.expires_at) > now);
+
+  if (userRole === "admin") {
+    const grants = consents.filter((grant) => grant.purpose === "support_access");
+    return <div className="as-page">
+      <div className="as-page-header"><div><div className="t-eyebrow">Workspace privacy</div><h1 className="t-h1" style={{ marginTop: 4 }}>Access shared with admins</h1><p className="t-body text-sec" style={{ margin: "4px 0 0", maxWidth: 720 }}>Review which agent owners have granted trace access, what it includes, and when it ends.</p></div><Badge variant="info">{grants.filter(isCurrentGrant).length} active grant{grants.filter(isCurrentGrant).length === 1 ? "" : "s"}</Badge></div>
+      <section className="as-card">
+        <div className="as-card-header"><div><h2 className="t-h3">Access grants</h2><p className="t-caption text-muted" style={{ margin: "4px 0 0" }}>Trace access is read-only and ends automatically. The owner can revoke it at any time.</p></div><ShieldCheck size={17} style={{ color: "var(--primary)" }} /></div>
+        {grants.length === 0 ? <div className="as-card-body t-small text-sec">No users have shared trace access with an administrator.</div> : <div className="as-table-wrap"><table className="as-table"><thead><tr><th>Granted by</th><th>Agent</th><th>Permission</th><th>Granted</th><th>Ends</th><th>Time left</th><th>Access</th></tr></thead><tbody>{grants.map((grant) => {
+          const current = isCurrentGrant(grant);
+          const expired = grant.is_active && !current;
+          return <tr key={grant.grant_id}>
+            <td className="mono t-small">{grant.owner_email}</td>
+            <td className="mono t-small">{grant.agent_name}</td>
+            <td><Badge variant="info">Read-only traces &amp; events</Badge></td>
+            <td className="t-caption text-muted">{grant.granted_at}</td>
+            <td className="t-caption text-muted">{expiryDate(grant.expires_at)}</td>
+            <td>{current ? <Badge variant="pass"><Clock3 size={12} /> {remainingTime(grant.expires_at)}</Badge> : <Badge variant="neutral">{expired ? "Expired" : "Revoked"}</Badge>}</td>
+            <td>{current ? <Button variant="secondary" size="sm" onClick={() => onOpenAgentTraces(grant.agent_id)}>View traces <ExternalLink size={13} /></Button> : <span className="t-caption text-muted">Unavailable</span>}</td>
+          </tr>;
+        })}</tbody></table></div>}
+      </section>
+    </div>;
+  }
 
   return (
     <div className="as-page">
       <div className="as-page-header">
         <div>
-          <div className="t-eyebrow">Tenant Isolation &amp; Explicit Consents</div>
+          <div className="t-eyebrow">Your workspace settings</div>
           <h1 className="t-h1" style={{ marginTop: 4 }}>
-            Data sharing &amp; privacy
+            Your data &amp; privacy
           </h1>
           <p className="t-body text-sec" style={{ margin: "4px 0 0" }}>
             Your agents, traces, evaluations, and credentials are private to{" "}
-            <span className="mono">{currentUserEmail}</span> by default (BR-09). Grant or revoke explicit per-agent
+            <span className="mono">{currentUserEmail}</span> by default. Grant or revoke explicit per-agent
             access below.
           </p>
         </div>
@@ -92,18 +151,17 @@ export function DataSharingPrivacyView({
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <ShieldCheck size={16} style={{ color: "var(--primary)" }} />
-                <h2 className="t-h3">Temporary Admin support access</h2>
+                <h2 className="t-h3">Allow temporary support access</h2>
               </div>
               <p className="t-caption text-muted" style={{ margin: "4px 0 0" }}>
-                Grants read-only trace inspection to Admins (default 7 days). Every Admin view is recorded in your
-                agent&apos;s audit log; revocation takes effect immediately (FR-122).
+                Let an administrator view this agent’s traces to help investigate an issue. Access is read-only, expires automatically, and can be revoked at any time.
               </p>
             </div>
           </div>
           <div className="as-card-body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {activeAgents.map((agent) => {
               const activeGrant = consents.find(
-                (g) => g.agent_id === agent.agent_id && g.purpose === "support_access" && g.is_active,
+                (g) => g.agent_id === agent.agent_id && g.purpose === "support_access" && isCurrentGrant(g),
               );
               const days = supportDays[agent.agent_id] ?? 7;
 
@@ -128,14 +186,14 @@ export function DataSharingPrivacyView({
                     </div>
                     <div className="t-caption text-muted">
                       {activeGrant
-                        ? `Active until ${activeGrant.expires_at ?? "revoked"}`
-                        : "Private — Admins cannot view runs or payloads (HTTP 404)"}
+                        ? `Read-only trace access · ends ${expiryDate(activeGrant.expires_at)} (${remainingTime(activeGrant.expires_at)})`
+                        : "Private — no administrator access is currently granted"}
                     </div>
                   </div>
 
                   {activeGrant ? (
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <Badge variant="pass">Support granted</Badge>
+                      <Badge variant="pass">Admin access active</Badge>
                       <Button variant="danger" size="sm" onClick={() => onRevokeConsent(activeGrant.grant_id)}>
                         Revoke now
                       </Button>
@@ -176,11 +234,10 @@ export function DataSharingPrivacyView({
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <Database size={16} style={{ color: "var(--primary)" }} />
-                <h2 className="t-h3">Research &amp; calibration contribution</h2>
+                <h2 className="t-h3">Share redacted traces for research</h2>
               </div>
               <p className="t-caption text-muted" style={{ margin: "4px 0 0" }}>
-                Off by default. When enabled, newly ingested redacted runs are copied to the isolated{" "}
-                <code className="mono">research.*</code> PostgreSQL schema for judge calibration (FR-123).
+                Optional and off by default. If enabled, future redacted traces may be used to improve evaluation quality. You can turn sharing off at any time.
               </p>
             </div>
           </div>
@@ -210,8 +267,8 @@ export function DataSharingPrivacyView({
                     </div>
                     <div className="t-caption text-muted">
                       {activeGrant
-                        ? "Contributing redacted traces (revoking stops future copies; prior copies remain)"
-                        : "Opted out (default)"}
+                        ? "Sharing is on — new redacted traces may be included"
+                        : "Not sharing — this is the default"}
                     </div>
                   </div>
                   <button
@@ -237,27 +294,20 @@ export function DataSharingPrivacyView({
         </section>
       </div>
 
-      {/* Pipeline Diagnostics & Retention Disclosure */}
       <section className="as-card">
         <div className="as-card-header">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Activity size={16} style={{ color: "var(--primary)" }} />
-            <h2 className="t-h3">Operational telemetry &amp; retention disclosure</h2>
+            <h2 className="t-h3">Storage &amp; diagnostics</h2>
           </div>
-          <Badge variant="info">RETENTION_DAYS = 0 (disabled by default)</Badge>
+          <Badge variant="info">Automatic deletion off</Badge>
         </div>
         <div className="as-card-body t-small text-sec" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div>
-            <strong>Pipeline diagnostics (FR-124):</strong> AgentShield records aggregate batch counts (
-            <code className="mono">batch_size</code>, <code className="mono">stored_count</code>,{" "}
-            <code className="mono">duplicate_count</code>, <code className="mono">invalid_count</code>,{" "}
-            <code className="mono">dropped_count</code>, and <code className="mono">latency_ms</code>) for operational
-            health monitoring. Diagnostic records never store prompts, tool arguments, or model responses.
+            <strong>Service health:</strong> AgentShield may record event counts and processing times to monitor service health. These diagnostics do not include prompts, tool inputs, or model responses.
           </div>
           <div>
-            <strong>Retention &amp; pinning (FR-038):</strong> Automatic trace deletion is disabled by default (
-            <code className="mono">RETENTION_DAYS=0</code>). When an operator configures a retention window, pinned runs
-            and runs referenced by evaluations, security suite cases, or calibration sets are never deleted.
+            <strong>Trace storage:</strong> Traces are not automatically deleted in this demo. If a retention period is introduced, items saved for an evaluation or security review will be protected from automatic deletion.
           </div>
         </div>
       </section>
