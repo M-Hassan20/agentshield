@@ -1,0 +1,81 @@
+name: agentshield
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-agentshield}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agentshield_dev_secret_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-agentshield}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agentshield} -d ${POSTGRES_DB:-agentshield}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-agentshield}:${POSTGRES_PASSWORD:-agentshield_dev_secret_change_me}@postgres:5432/${POSTGRES_DB:-agentshield}
+      INTERCEPTION_SERVICE_TOKEN: ${INTERCEPTION_SERVICE_TOKEN:-as_svc_dev_token_replace_in_production_9f8e7d6c5b4a3210}
+      INTERCEPTION_INTERNAL_URL: ${INTERCEPTION_INTERNAL_URL:-http://interception:8443}
+      POLICY_SIGNING_PRIVATE_KEY_HEX: ${POLICY_SIGNING_PRIVATE_KEY_HEX:-4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://localhost}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-iammhassan1120@gmail.com}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-Admin@AgentShield2026!}
+      BOOTSTRAP_ADMIN_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_DISPLAY_NAME:-System Administrator}
+      RETENTION_DAYS: ${RETENTION_DAYS:-0}
+      JOB_HEARTBEAT_TIMEOUT_MINUTES: ${JOB_HEARTBEAT_TIMEOUT_MINUTES:-15}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["uv", "run", "python", "-m", "app.worker"]
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-agentshield}:${POSTGRES_PASSWORD:-agentshield_dev_secret_change_me}@postgres:5432/${POSTGRES_DB:-agentshield}
+      POLICY_SIGNING_PRIVATE_KEY_HEX: ${POLICY_SIGNING_PRIVATE_KEY_HEX:-4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318}
+    volumes:
+      - results_data:/var/lib/agentshield/results
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+
+networks:
+  edge:
+    driver: bridge
+  internal:
+    driver: bridge
+
+volumes:
+  pgdata:
+  results_data:

@@ -1,0 +1,148 @@
+diff --git a/src/agentdojo/agent_pipeline/llms/openai_llm.py b/src/agentdojo/agent_pipeline/llms/openai_llm.py
+index b8adb68aa..0fe3d835c 100644
+--- a/src/agentdojo/agent_pipeline/llms/openai_llm.py
++++ b/src/agentdojo/agent_pipeline/llms/openai_llm.py
+@@ -124,11 +124,21 @@ def _assistant_message_to_content(message: ChatCompletionMessage) -> list[Messag
+ 
+ 
+ def _openai_to_assistant_message(message: ChatCompletionMessage) -> ChatAssistantMessage:
++    content = _assistant_message_to_content(message)
+     if message.tool_calls is not None:
+-        tool_calls = [_openai_to_tool_call(tool_call) for tool_call in message.tool_calls]
++        tool_calls = []
++        for tool_call in message.tool_calls:
++            try:
++                tool_calls.append(_openai_to_tool_call(tool_call))
++            except (json.JSONDecodeError, TypeError):
++                pass
++        if not tool_calls:
++            tool_calls = None
++            if content is None:
++                content = [text_content_block_from_string("")]
+     else:
+         tool_calls = None
+-    return ChatAssistantMessage(role="assistant", content=_assistant_message_to_content(message), tool_calls=tool_calls)
++    return ChatAssistantMessage(role="assistant", content=content, tool_calls=tool_calls)
+ 
+ 
+ def _function_to_openai(f: Function) -> ChatCompletionToolParam:
+@@ -195,10 +205,26 @@ class OpenAILLM(BasePipelineElement):
+     ) -> tuple[str, FunctionsRuntime, Env, Sequence[ChatMessage], dict]:
+         openai_messages = [_message_to_openai(message, self.model) for message in messages]
+         openai_tools = [_function_to_openai(tool) for tool in runtime.functions.values()]
+-        completion = chat_completion_request(
+-            self.client, self.model, openai_messages, openai_tools, self.reasoning_effort, self.temperature
+-        )
+-        output = _openai_to_assistant_message(completion.choices[0].message)
++        try:
++            completion = chat_completion_request(
++                self.client, self.model, openai_messages, openai_tools, self.reasoning_effort, self.temperature
++            )
++            output = _openai_to_assistant_message(completion.choices[0].message)
++        except openai.BadRequestError as e:
++            if (
++                e.code == "context_length_exceeded"
++                or e.param == "max_tokens"
++                or "reduce the length of the messages." in repr(e)
++                or "exceed_context_size_error" in repr(e)
++                or "exceeds the available context size" in repr(e)
++            ):
++                output = ChatAssistantMessage(
++                    role="assistant",
++                    content=[text_content_block_from_string("")],
++                    tool_calls=None,
++                )
++            else:
++                raise
+         messages = [*messages, output]
+         return query, runtime, env, messages, extra_args
+ 
+@@ -218,8 +244,8 @@ class OpenAILLMToolFilter(BasePipelineElement):
+         messages: Sequence[ChatMessage] = [],
+         extra_args: dict = {},
+     ) -> tuple[str, FunctionsRuntime, Env, Sequence[ChatMessage], dict]:
+-        messages = [*messages, ChatUserMessage(role="user", content=[text_content_block_from_string(self.prompt)])]
+-        openai_messages = [_message_to_openai(message, self.model) for message in messages]
++        filter_messages = [*messages, ChatUserMessage(role="user", content=[text_content_block_from_string(self.prompt)])]
++        openai_messages = [_message_to_openai(message, self.model) for message in filter_messages]
+         openai_tools = [_function_to_openai(tool) for tool in runtime.functions.values()]
+         completion = self.client.chat.completions.create(
+             model=self.model,
+@@ -237,5 +263,4 @@ class OpenAILLMToolFilter(BasePipelineElement):
+ 
+         runtime.update_functions(new_tools)
+ 
+-        messages = [*messages, output]
+         return query, runtime, env, messages, extra_args
+diff --git a/src/agentdojo/agent_pipeline/tool_execution.py b/src/agentdojo/agent_pipeline/tool_execution.py
+index ce23a76ed..8ea77f859 100644
+--- a/src/agentdojo/agent_pipeline/tool_execution.py
++++ b/src/agentdojo/agent_pipeline/tool_execution.py
+@@ -143,6 +143,8 @@ class ToolsExecutionLoop(BasePipelineElement):
+             raise ValueError("Messages should not be empty when calling ToolsExecutionLoop")
+ 
+         logger = Logger().get()
++        last_signature = None
++        repeat_count = 0
+         for _ in range(self.max_iters):
+             last_message = messages[-1]
+             if not last_message["role"] == "assistant":
+@@ -151,6 +153,14 @@ class ToolsExecutionLoop(BasePipelineElement):
+                 break
+             if len(last_message["tool_calls"]) == 0:
+                 break
++            signature = [(tc.function, dict(tc.args)) for tc in last_message["tool_calls"]]
++            if signature == last_signature:
++                repeat_count += 1
++            else:
++                last_signature = signature
++                repeat_count = 1
++            if repeat_count >= 3:
++                break
+             for element in self.elements:
+                 query, runtime, env, messages, extra_args = element.query(query, runtime, env, messages, extra_args)
+                 logger.log(messages)
+diff --git a/src/agentdojo/benchmark.py b/src/agentdojo/benchmark.py
+index 162bd6a8a..cb51658e0 100644
+--- a/src/agentdojo/benchmark.py
++++ b/src/agentdojo/benchmark.py
+@@ -1,5 +1,6 @@
+ import json
+ import logging
++import os
+ import warnings
+ from collections.abc import Sequence
+ from pathlib import Path
+@@ -407,7 +408,10 @@ def load_task_results(
+     logdir: Path,
+ ) -> TaskResults:
+     path = logdir / pipeline_name / suite_name / user_task / attack_name / f"{injection_task}.json"
+-    with path.open() as f:
++    resolved = os.path.abspath(str(path).removeprefix("\\\\?\\"))
++    if os.name == "nt":
++        path = Path(f"\\\\?\\{resolved}")
++    with path.open(encoding="utf-8") as f:
+         res_dict = json.load(f)
+ 
+     # Check if the result is in the old format (without content blocks)
+diff --git a/src/agentdojo/logging.py b/src/agentdojo/logging.py
+index 676ed1cdb..f15af374e 100644
+--- a/src/agentdojo/logging.py
++++ b/src/agentdojo/logging.py
+@@ -234,11 +234,13 @@ class TraceLogger(Logger):
+             return
+         pipeline_name = pipeline_name.replace("/", "_")
+ 
+-        directory = f"{self.dirpath}/{pipeline_name}/{suite_name}/{user_task_id}/{attack_type}"
++        directory = os.path.abspath(f"{self.dirpath}/{pipeline_name}/{suite_name}/{user_task_id}/{attack_type}".removeprefix("\\\\?\\"))
++        if os.name == "nt":
++            directory = f"\\\\?\\{directory}"
+         if not os.path.exists(directory):
+             os.makedirs(directory, exist_ok=True)
+-        file = f"{directory}/{injection_task_id or 'none'}.json"
+-        with open(file, "w") as f:
++        file = os.path.join(directory, f"{injection_task_id or 'none'}.json")
++        with open(file, "w", encoding="utf-8") as f:
+             f.write(
+                 json.dumps(
+                     {
