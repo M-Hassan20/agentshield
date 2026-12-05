@@ -1,6 +1,9 @@
 import React, { useState } from "react";
 import { AlertTriangle, Check, Copy, Moon, Sun, X } from "lucide-react";
 import type { ThemeMode } from "../data/mockData";
+import { Button as ShadcnButton } from "@/components/shadcn/button";
+import { Card } from "@/components/shadcn/card";
+import { cn } from "@/lib/utils";
 
 export function BrandLogo({ size = 28, showWordmark = true }: { size?: number; showWordmark?: boolean }) {
   const wordmarkHeight = Math.max(12, Math.round(size * 0.42));
@@ -42,18 +45,28 @@ export function BrandLogo({ size = 28, showWordmark = true }: { size?: number; s
 
 export type BadgeVariant = "pass" | "warning" | "danger" | "info" | "review" | "neutral";
 
+/**
+ * Restrained inline label (no colorful pills):
+ * - danger -> light red text
+ * - warning -> very light orange text
+ * - pass / info / review / neutral -> normal neutral text
+ */
 export function Badge({
   variant = "neutral",
   children,
-  dot = false,
 }: {
   variant?: BadgeVariant;
   children: React.ReactNode;
   dot?: boolean;
 }) {
+  const toneClass =
+    variant === "danger"
+      ? "as-status-text-danger"
+      : variant === "warning"
+        ? "as-status-text-warning"
+        : "as-status-text-neutral";
   return (
-    <span className={`as-badge as-badge-${variant}`}>
-      {dot && <span className="as-badge-dot" aria-hidden="true" />}
+    <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap", toneClass)}>
       {children}
     </span>
   );
@@ -137,16 +150,28 @@ export function Button({
   className?: string;
   title?: string;
 }) {
+  const mappedVariant =
+    variant === "primary"
+      ? "default"
+      : variant === "secondary"
+        ? "outline"
+        : variant === "danger"
+          ? "destructive"
+          : "ghost";
+  const mappedSize = size === "sm" ? "sm" : "default";
+
   return (
-    <button
+    <ShadcnButton
       type={type}
+      variant={mappedVariant}
+      size={mappedSize}
       disabled={disabled}
       onClick={onClick}
       title={title}
-      className={`as-btn as-btn-${size} as-btn-${variant} ${className}`.trim()}
+      className={cn(className.includes("as-btn-block") && "w-full h-10", className)}
     >
       {children}
-    </button>
+    </ShadcnButton>
   );
 }
 
@@ -167,10 +192,10 @@ export function TraceIdChip({
   };
 
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+    <span className="inline-flex items-center">
       <button
         type="button"
-        className="as-trace-chip"
+        className="inline-flex h-6.5 items-center gap-1.5 rounded-md border border-border bg-muted/60 px-2 font-mono text-xs text-foreground transition-colors hover:bg-muted cursor-pointer"
         onClick={(e) => {
           if (onOpen) {
             e.stopPropagation();
@@ -190,9 +215,9 @@ export function TraceIdChip({
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") handleCopy(e as unknown as React.MouseEvent);
           }}
-          style={{ display: "inline-grid", placeItems: "center" }}
+          className="inline-grid place-items-center text-muted-foreground hover:text-foreground"
         >
-          {copied ? <Check size={13} style={{ color: "var(--status-pass)" }} /> : <Copy size={13} />}
+          {copied ? <Check size={12} /> : <Copy size={12} />}
         </span>
       </button>
     </span>
@@ -207,7 +232,6 @@ export function StatCard({
   delta,
   deltaTone = "neutral",
   subtext,
-  accent = "none",
 }: {
   label: string;
   value: string;
@@ -219,35 +243,35 @@ export function StatCard({
   accent?: "none" | "alert";
 }) {
   const resolveTone = (tone: "good" | "warn" | "danger" | "neutral") =>
-    tone === "good"
-      ? "var(--status-pass)"
+    tone === "danger"
+      ? "var(--tone-danger-text)"
       : tone === "warn"
-        ? "var(--status-warning)"
-        : tone === "danger"
-          ? "var(--status-danger)"
-          : "var(--text-secondary)";
+        ? "var(--tone-warning-text)"
+        : "var(--text-secondary)";
 
   return (
-    <article className={`as-stat-card ${accent === "alert" ? "as-stat-card-alert" : ""}`.trim()}>
-      <div className="as-stat-label">
-        <span>{label}</span>
-      </div>
-      <div className="as-stat-primary-row">
-        <div className="as-stat-value">{value}</div>
+    <Card className="flex flex-col gap-1.5 p-4">
+      <div className="text-xs font-medium text-muted-foreground">{label}</div>
+      <div className="flex items-baseline gap-2">
+        <div className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">{value}</div>
         {inlineMeta && (
-          <span className="as-stat-inline-meta tabular" style={{ color: resolveTone(inlineTone) }}>
+          <span className="text-xs font-medium tabular-nums" style={{ color: resolveTone(inlineTone) }}>
             {inlineMeta}
           </span>
         )}
       </div>
       {(delta || subtext) && (
-        <div className="as-stat-delta">
-          {delta && <span style={{ color: resolveTone(deltaTone), fontWeight: 500 }}>{delta}</span>}
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          {delta && (
+            <span className="font-medium" style={{ color: resolveTone(deltaTone) }}>
+              {delta}
+            </span>
+          )}
           {delta && subtext && <span aria-hidden="true">·</span>}
           {subtext && <span>{subtext}</span>}
         </div>
       )}
-    </article>
+    </Card>
   );
 }
 
@@ -259,15 +283,17 @@ export function ThemeToggle({
   onToggle: () => void;
 }) {
   return (
-    <button
+    <ShadcnButton
       type="button"
-      className="as-icon-btn"
+      variant="ghost"
+      size="icon"
+      className="h-8 w-8"
       onClick={onToggle}
       aria-label={theme === "dark" ? "Switch to Light palette" : "Switch to Dark palette"}
-      title={theme === "dark" ? "Switch to Light palette (#F8FAFC)" : "Switch to Dark palette (#0B0F14)"}
+      title={theme === "dark" ? "Switch to Light theme" : "Switch to Dark theme"}
     >
       {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-    </button>
+    </ShadcnButton>
   );
 }
 
@@ -283,22 +309,25 @@ export function ErrorNotice({
   onDismiss?: () => void;
 }) {
   return (
-    <div className="as-banner as-banner-danger" role="alert">
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-        <AlertTriangle size={16} style={{ color: "var(--status-danger)", marginTop: 2, flexShrink: 0 }} />
+    <div
+      className="flex items-start justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm"
+      role="alert"
+    >
+      <div className="flex items-start gap-2.5">
+        <AlertTriangle size={16} className="mt-0.5 shrink-0" style={{ color: "var(--icon-danger)" }} />
         <div>
-          <div style={{ fontWeight: 600, color: "var(--text-primary)" }}>
-            {message} <span className="mono text-muted">({code})</span>
+          <div className="font-medium" style={{ color: "var(--tone-danger-text)" }}>
+            {message} <span className="font-mono text-xs text-muted-foreground">({code})</span>
           </div>
-          <div className="t-small text-sec" style={{ marginTop: 2 }}>
-            <strong>Fix:</strong> {correctiveAction}
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            <strong className="text-foreground">Fix:</strong> {correctiveAction}
           </div>
         </div>
       </div>
       {onDismiss && (
-        <button type="button" className="as-icon-btn" onClick={onDismiss} aria-label="Dismiss error">
-          <X size={15} />
-        </button>
+        <ShadcnButton type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={onDismiss} aria-label="Dismiss error">
+          <X size={14} />
+        </ShadcnButton>
       )}
     </div>
   );
@@ -323,51 +352,44 @@ export function ConfirmModal({
 }) {
   return (
     <div
-      className="as-modal-backdrop"
+      className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-5 backdrop-blur-[2px]"
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <section className="as-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
-        <div className="as-card-header">
+      <Card className="w-full max-w-lg overflow-hidden shadow-xl" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+        <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div>
-            <div className="t-eyebrow" style={{ color: danger ? "var(--status-danger)" : "var(--primary)" }}>
+            <div
+              className="text-xs font-semibold uppercase tracking-wider"
+              style={{ color: danger ? "var(--tone-danger-text)" : "var(--text-muted)" }}
+            >
               Confirmation required
             </div>
-            <h2 id="confirm-modal-title" className="t-h2" style={{ marginTop: 4 }}>
+            <h2 id="confirm-modal-title" className="mt-1 text-lg font-semibold text-foreground">
               {title}
             </h2>
           </div>
-          <button type="button" className="as-icon-btn" onClick={onCancel} aria-label="Close dialog">
-            <X size={16} />
-          </button>
+          <ShadcnButton type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={onCancel} aria-label="Close dialog">
+            <X size={15} />
+          </ShadcnButton>
         </div>
-        <div className="as-card-body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <p className="t-body text-sec" style={{ margin: 0 }}>
-            {description}
-          </p>
-          <div
-            style={{
-              padding: "10px 12px",
-              borderRadius: "var(--radius-control)",
-              backgroundColor: "var(--surface-raised)",
-              border: "1px solid var(--border)",
-            }}
-            className="t-small text-sec"
-          >
+        <div className="flex flex-col gap-3 px-5 py-4">
+          <p className="text-sm text-muted-foreground">{description}</p>
+          <div className="rounded-md border border-border bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground">
             {consequence}
           </div>
         </div>
-        <div className="as-card-footer" style={{ justifyContent: "flex-end" }}>
-          <Button variant="secondary" size="md" onClick={onCancel}>
+        <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">
+          <ShadcnButton variant="outline" size="sm" onClick={onCancel}>
             Cancel
-          </Button>
-          <Button variant={danger ? "danger" : "primary"} size="md" onClick={onConfirm}>
+          </ShadcnButton>
+          <ShadcnButton variant={danger ? "destructive" : "default"} size="sm" onClick={onConfirm}>
             {confirmLabel}
-          </Button>
+          </ShadcnButton>
         </div>
-      </section>
+      </Card>
     </div>
   );
 }

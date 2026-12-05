@@ -59,7 +59,10 @@ import {
   type UserRole,
   type WorkspaceUserRecord,
 } from "./data/mockData";
-import { Badge, BrandLogo, Button, ThemeToggle } from "./components/ui";
+import { BrandLogo, Button, ThemeToggle } from "./components/ui";
+import { Card } from "@/components/shadcn/card";
+import { Button as ShadcnButton } from "@/components/shadcn/button";
+import { cn } from "@/lib/utils";
 import {
   AcceptInviteView,
   ChangePasswordView,
@@ -187,15 +190,21 @@ function WorkspaceShell({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   return (
-    <div className="as-shell">
-      <aside className={`as-sidebar ${mobileNavOpen ? "as-sidebar-open" : ""}`} aria-label="Primary navigation">
-        <div className="as-sidebar-head">
+    <div className="flex min-h-screen bg-background text-foreground">
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-30 flex w-[240px] flex-col border-r border-border bg-card px-3 py-3.5 transition-transform duration-200 max-md:-translate-x-full",
+          mobileNavOpen && "max-md:translate-x-0 max-md:shadow-2xl",
+        )}
+        aria-label="Primary navigation"
+      >
+        <div className="flex items-center justify-between border-b border-border px-2 pb-3.5 mb-2">
           <Link to="/" title="Return to home page" onClick={() => setMobileNavOpen(false)}>
-            <BrandLogo size={24} />
+            <BrandLogo size={23} />
           </Link>
         </div>
 
-        <nav className="as-nav-list">
+        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto">
           {NAV_ITEMS.filter((item) => (!item.adminOnly || userRole === "admin") && (!item.userOnly || userRole === "user")).map((item) => {
             const count =
               item.key === "agents"
@@ -208,59 +217,74 @@ function WorkspaceShell({
 
             return (
               <div key={item.path}>
-                {item.group && <div className="as-nav-group-label">{item.group}</div>}
+                {item.group && (
+                  <div className="px-2.5 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    {item.group}
+                  </div>
+                )}
                 <NavLink
                   to={item.path}
                   onClick={() => setMobileNavOpen(false)}
-                  className={({ isActive }) => `as-nav-item ${isActive ? "as-nav-item-active" : ""}`}
+                  className={({ isActive }) =>
+                    cn(
+                      "flex h-8.5 w-full items-center gap-2.5 rounded-md px-2.5 text-[13.5px] transition-colors",
+                      isActive
+                        ? "bg-muted font-medium text-foreground"
+                        : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                    )
+                  }
                 >
-                  <item.icon size={16} />
-                  <span>{item.label}</span>
-                  {count !== undefined && <span className="as-nav-count">{count}</span>}
+                  <item.icon size={15} className="shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                  {count !== undefined && (
+                    <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">
+                      {count}
+                    </span>
+                  )}
                 </NavLink>
               </div>
             );
           })}
         </nav>
 
-        <div className="as-sidebar-foot">
-          <div className="as-demo-box">
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-              <span className="t-caption" style={{ fontWeight: 600 }}>
-                Demo workspace
-              </span>
-              <Badge variant="info">Sandbox</Badge>
-            </div>
-            <span className="t-caption text-muted">
-              Sample data · actions stay in this browser.
+        <div className="mt-2 flex flex-col gap-2 border-t border-border pt-3">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="truncate font-mono text-xs font-medium text-foreground" title={currentUser}>
+              {currentUser}
             </span>
+            <span className="text-[11px] font-medium capitalize text-muted-foreground">{userRole}</span>
           </div>
 
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 6,
-              padding: "6px 4px 0",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-              <div className="t-small" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                <strong className="mono">{currentUser}</strong>
-              </div>
-              <Badge variant={userRole === "admin" ? "info" : "neutral"}>{userRole}</Badge>
-            </div>
-            <Button variant="ghost" size="sm" onClick={onResetDemo} title="Restore the original sample scenario">
-              <RotateCcw size={14} /> Reset demo
-            </Button>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-              <Button variant="secondary" size="sm" onClick={onToggleRole} title="Preview User vs Admin RBAC">
-                Switch to {userRole === "admin" ? "User" : "Admin"}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={onSignOut} title="Sign out">
-                <LogOut size={14} /> Sign out
-              </Button>
-            </div>
+          <div className="flex items-center gap-1.5">
+            <ShadcnButton
+              variant="outline"
+              size="sm"
+              className="h-7 flex-1 text-xs"
+              onClick={onToggleRole}
+              title="Preview User vs Admin RBAC"
+            >
+              {userRole === "admin" ? "User view" : "Admin view"}
+            </ShadcnButton>
+            <ShadcnButton
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={onResetDemo}
+              title="Reset demo workspace"
+              aria-label="Reset demo workspace"
+            >
+              <RotateCcw size={13} />
+            </ShadcnButton>
+            <ShadcnButton
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={onSignOut}
+              title="Sign out"
+              aria-label="Sign out"
+            >
+              <LogOut size={13} />
+            </ShadcnButton>
           </div>
         </div>
       </aside>
@@ -268,90 +292,89 @@ function WorkspaceShell({
       {mobileNavOpen && (
         <button
           type="button"
-          className="as-scrim"
+          className="fixed inset-0 z-25 bg-black/50 md:hidden"
           aria-label="Close navigation"
           onClick={() => setMobileNavOpen(false)}
         />
       )}
 
-      <div className="as-main">
-        <header className="as-topbar">
-          <div className="as-topbar-left">
-            <button
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col md:ml-[240px]">
+        <header className="sticky top-0 z-20 flex h-13 items-center justify-between gap-4 border-b border-border bg-card px-5">
+          <div className="flex items-center gap-2">
+            <ShadcnButton
               type="button"
-              className="as-icon-btn as-mobile-only"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 md:hidden"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open navigation menu"
             >
-              <Menu size={18} />
-            </button>
-
+              <Menu size={17} />
+            </ShadcnButton>
           </div>
 
-          <div className="as-topbar-right">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              className="as-poll-pill"
+              className="hidden items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground sm:inline-flex cursor-pointer"
               onClick={onToggleOffline}
               title="Toggle simulated backend connectivity state"
             >
-              <span
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: "50%",
-                  backgroundColor: simulateOffline ? "var(--status-danger)" : "var(--status-pass)",
-                }}
-              />
-              <span className="tabular">
-                {simulateOffline ? "Outage preview active" : "Demo mode · sample data"}
+              <span className={cn("tabular-nums", simulateOffline && "as-status-text-danger")}>
+                {simulateOffline ? "Outage preview active" : "Demo workspace · sample data"}
               </span>
             </button>
 
             <ThemeToggle theme={theme} onToggle={onToggleTheme} />
 
-            <button
+            <ShadcnButton
               type="button"
-              className="as-icon-btn"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
               onClick={() => onToggleHelpModal(true)}
               aria-label="Workspace guide"
               title="AgentShield workspace guide"
             >
               <HelpCircle size={16} />
-            </button>
+            </ShadcnButton>
           </div>
         </header>
 
         {simulateOffline && (
-          <div style={{ padding: "12px 32px 0" }}>
-            <div className="as-banner as-banner-warn" role="status">
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <WifiOff size={16} style={{ color: "var(--status-warning)" }} />
-                <span>
-                  <strong>Simulated outage scenario.</strong> This preview illustrates how cached views and
-                  out-of-band enforcement are intended to behave; it does not change a live connection.
+          <div className="px-6 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-sm" role="status">
+              <div className="flex items-center gap-2.5">
+                <WifiOff size={15} style={{ color: "var(--icon-warning)" }} />
+                <span className="text-muted-foreground">
+                  <strong className="text-foreground">Simulated outage scenario.</strong> Cached views and out-of-band
+                  enforcement continue while offline.
                 </span>
               </div>
-              <Button variant="secondary" size="sm" onClick={onToggleOffline}>
+              <ShadcnButton variant="outline" size="sm" onClick={onToggleOffline}>
                 End preview
-              </Button>
+              </ShadcnButton>
             </div>
           </div>
         )}
 
         {toast && (
-          <div style={{ padding: "12px 32px 0" }}>
-            <div
-              className="as-banner"
-              style={{ borderColor: "var(--primary)", backgroundColor: "var(--primary-subtle)" }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <Check size={15} style={{ color: "var(--primary)" }} />
+          <div className="px-6 pt-3">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-sm">
+              <div className="flex items-center gap-2">
+                <Check size={14} className="text-muted-foreground" />
                 <span>{toast}</span>
               </div>
-              <button type="button" className="as-icon-btn" onClick={onDismissToast} aria-label="Dismiss notice">
-                <X size={14} />
-              </button>
+              <ShadcnButton
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                onClick={onDismissToast}
+                aria-label="Dismiss notice"
+              >
+                <X size={13} />
+              </ShadcnButton>
             </div>
           </div>
         )}
@@ -361,59 +384,58 @@ function WorkspaceShell({
 
       {showHelpModal && (
         <div
-          className="as-modal-backdrop"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-5 backdrop-blur-[2px]"
           role="presentation"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) onToggleHelpModal(false);
           }}
         >
-          <section className="as-modal as-modal-lg" role="dialog" aria-modal="true" aria-labelledby="help-title">
-            <div className="as-card-header">
+          <Card className="w-full max-w-xl overflow-hidden shadow-xl" role="dialog" aria-modal="true" aria-labelledby="help-title">
+            <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
               <div>
-                <div className="t-eyebrow">Workspace Guide</div>
-                <h2 id="help-title" className="t-h2" style={{ marginTop: 4 }}>
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Workspace Guide</div>
+                <h2 id="help-title" className="mt-1 text-lg font-semibold text-foreground">
                   Navigating AgentShield
                 </h2>
               </div>
-              <button
+              <ShadcnButton
                 type="button"
-                className="as-icon-btn"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
                 onClick={() => onToggleHelpModal(false)}
                 aria-label="Close help"
               >
-                <X size={16} />
-              </button>
+                <X size={15} />
+              </ShadcnButton>
             </div>
-            <div className="as-card-body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <p className="t-body text-sec" style={{ margin: 0 }}>
+            <div className="flex flex-col gap-3 px-5 py-4 text-sm text-muted-foreground">
+              <p className="m-0">
                 AgentShield connects agent observability, structured evaluation, adversarial prompt-injection testing,
                 and runtime circuit breakers across dedicated routes:
               </p>
-              <ul
-                className="t-small text-sec"
-                style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}
-              >
+              <ul className="m-0 flex flex-col gap-2 pl-5 text-xs leading-relaxed">
                 <li>
-                  <strong>End-to-End Traceability:</strong> Select any <code className="mono">run_…</code> chip from
-                  Dashboard, Evaluations, Security, Calibration, or Circuit Breaker to jump straight to its trace URL.
+                  <strong className="text-foreground">End-to-End Traceability:</strong> Select any{" "}
+                  <code className="font-mono">run_…</code> chip from Dashboard, Evaluations, Security, or Circuit
+                  Breaker to jump straight to its trace.
                 </li>
                 <li>
-                  <strong>Actionable Validation:</strong> Every rejected input or workflow guard explains the exact
-                  cause and corrective step.
+                  <strong className="text-foreground">Actionable Validation:</strong> Rejected inputs and workflow
+                  guards explain the exact cause and corrective step.
                 </li>
                 <li>
-                  <strong>Resilient Out-of-Band Enforcement:</strong> Click the <code className="mono">poll 5s</code>{" "}
-                  status indicator in the top bar to preview offline resilience while signed breaker policies remain
-                  enforced.
+                  <strong className="text-foreground">Out-of-Band Enforcement:</strong> Click the demo status button
+                  in the top bar to preview offline resilience while breaker policies remain enforced.
                 </li>
               </ul>
             </div>
-            <div className="as-card-footer" style={{ justifyContent: "flex-end" }}>
-              <Button variant="primary" size="md" onClick={() => onToggleHelpModal(false)}>
+            <div className="flex justify-end border-t border-border px-5 py-3">
+              <ShadcnButton size="sm" onClick={() => onToggleHelpModal(false)}>
                 Got it
-              </Button>
+              </ShadcnButton>
             </div>
-          </section>
+          </Card>
         </div>
       )}
 

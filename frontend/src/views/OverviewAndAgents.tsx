@@ -114,23 +114,23 @@ export function OverviewView({
     <div className="as-page">
       <div className="as-page-header">
         <div>
-          <div className="t-eyebrow">Monitoring Overview</div>
+          <div className="t-eyebrow">Observe</div>
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 4 }}>
-            <h1 className="t-h1">Monitoring dashboard</h1>
+            <h1 className="t-h1">Dashboard</h1>
             <span className="t-small text-muted">
               {activeAgents} active {activeAgents === 1 ? "agent" : "agents"}
             </span>
           </div>
           <p className="t-body text-sec" style={{ margin: "4px 0 0", maxWidth: 650 }}>
-            See what your agents did, where risk appeared, and how AgentShield responded. This workspace uses sample data.
+            Monitor agent activity, security test outcomes, and runtime circuit breaker events.
           </p>
         </div>
         <div className="as-page-header-actions">
-          <Button variant="secondary" size="md" onClick={onStartWalkthrough}>
-            <Activity size={15} /> Start walkthrough
+          <Button variant="ghost" size="md" onClick={onStartWalkthrough}>
+            Walkthrough
           </Button>
           <Button variant="secondary" size="md" onClick={() => onNavigateRoute("/traces")}>
-            <Activity size={15} /> Open trace explorer
+            <Activity size={15} /> Traces
           </Button>
           <Button variant="primary" size="md" onClick={() => onNavigateRoute("/security")}>
             <ShieldAlert size={15} /> Run security suite
@@ -473,7 +473,7 @@ export function AgentsView({
             Registered agents
           </h1>
           <p className="t-body text-sec" style={{ margin: "4px 0 0" }}>
-            Manage MCP gateway upstreams, Python SDK integrations, one-time SHA-256 hashed API keys, and audit logs.
+            Manage MCP gateway upstreams, Python SDK integrations, API keys, and audit logs.
           </p>
         </div>
         <div className="as-page-header-actions">
@@ -594,7 +594,7 @@ export function AgentsView({
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <div>
-                    <div className="t-caption text-muted">RUN-SCOPED GATEWAY &amp; PROXY ENDPOINTS (FR-114)</div>
+                    <div className="t-caption text-muted">RUN-SCOPED GATEWAY &amp; PROXY ENDPOINTS</div>
                     <div className="t-small text-sec">
                       Issue a signed <code className="mono">run_token</code> to connect external MCP clients without custom code
                     </div>
@@ -701,7 +701,7 @@ export function AgentsView({
                     marginBottom: 8,
                   }}
                 >
-                  <span className="t-caption text-muted">API KEYS (SHA-256 HASHED AT REST)</span>
+                  <span className="t-caption text-muted">API KEYS</span>
                   <Button
                     variant="ghost"
                     size="sm"

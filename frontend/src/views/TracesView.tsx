@@ -22,7 +22,13 @@ import {
   Wrench,
 } from "lucide-react";
 import type { RunRecord, TraceEvent } from "../data/mockData";
-import { Button, StatusBadge, TraceIdChip, type BadgeVariant } from "../components/ui";
+import { StatusBadge, TraceIdChip, type BadgeVariant } from "../components/ui";
+import { Button } from "@/components/shadcn/button";
+import { Card } from "@/components/shadcn/card";
+import { Input } from "@/components/shadcn/input";
+import { Select } from "@/components/shadcn/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/shadcn/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
 
 function downloadJsonFile(filename: string, data: unknown) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -597,18 +603,16 @@ export function TracesIndexView({
         <div className="as-traces-toolbar-inputs">
           <div className="as-traces-search-wrap">
             <Search size={15} className="as-traces-search-icon" />
-            <input
-              className="as-input"
-              style={{ paddingLeft: 34 }}
+            <Input
+              className="pl-9"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search task, tool, agent, or run ID…"
               aria-label="Search traces"
             />
           </div>
-          <select
-            className="as-select"
-            style={{ width: "auto", minWidth: 165 }}
+          <Select
+            className="w-auto min-w-[165px]"
             value={agentFilter}
             onChange={(e) => setAgentFilter(e.target.value)}
             aria-label="Filter by agent"
@@ -619,20 +623,20 @@ export function TracesIndexView({
                 {name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 
       {/* Full-width Runs Table */}
-      <section className="as-card">
+      <Card className="overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="as-card-body" style={{ padding: "40px 24px", textAlign: "center" }}>
-            <div className="t-h3">No traces match your filters</div>
-            <p className="t-small text-sec" style={{ margin: "6px 0 14px" }}>
+          <div className="px-6 py-10 text-center">
+            <div className="text-base font-medium">No traces match your filters</div>
+            <p className="mt-1.5 mb-3.5 text-sm text-muted-foreground">
               Try clearing your search query or switching back to all runs.
             </p>
             <Button
-              variant="secondary"
+              variant="outline"
               size="sm"
               onClick={() => {
                 setQuickFilter("all");
@@ -644,60 +648,58 @@ export function TracesIndexView({
             </Button>
           </div>
         ) : (
-          <div className="as-table-wrap">
-            <table className="as-table as-table-interactive">
-              <thead>
-                <tr>
-                  <th>Task &amp; Run</th>
-                  <th>Agent</th>
-                  <th>Security / Outcome</th>
-                  <th>Steps</th>
-                  <th>Duration</th>
-                  <th>Cost</th>
-                  <th style={{ textAlign: "right" }}>When</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map(({ run, security }) => (
-                  <tr key={run.run_id} onClick={() => onSelectRun(run.run_id)}>
-                    <td style={{ maxWidth: 420 }}>
-                      <div style={{ fontWeight: 500, color: "var(--text-primary)" }}>{run.task_summary}</div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4, flexWrap: "wrap" }}>
-                        <TraceIdChip id={run.run_id} onOpen={() => onSelectRun(run.run_id)} />
-                        <span className="t-caption text-muted">
-                          {run.source === "suite_case" ? "Security suite" : "Live run"}
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      <span className="mono t-small">{run.agent_name}</span>
-                    </td>
-                    <td>
-                      <span
-                        className={`as-status-text ${
-                          security.badgeVariant === "danger"
-                            ? "as-status-text-danger"
-                            : security.badgeVariant === "warning"
-                              ? "as-status-text-warning"
-                              : "as-status-text-neutral"
-                        }`}
-                      >
-                        {security.badgeLabel}
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Task &amp; Run</TableHead>
+                <TableHead>Agent</TableHead>
+                <TableHead>Security / Outcome</TableHead>
+                <TableHead>Steps</TableHead>
+                <TableHead>Duration</TableHead>
+                <TableHead>Cost</TableHead>
+                <TableHead className="text-right">When</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map(({ run, security }) => (
+                <TableRow key={run.run_id} className="cursor-pointer" onClick={() => onSelectRun(run.run_id)}>
+                  <TableCell className="max-w-[420px]">
+                    <div className="font-medium text-foreground">{run.task_summary}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <TraceIdChip id={run.run_id} onOpen={() => onSelectRun(run.run_id)} />
+                      <span className="text-xs text-muted-foreground">
+                        {run.source === "suite_case" ? "Security suite" : "Live run"}
                       </span>
-                    </td>
-                    <td className="mono t-small tabular text-sec">{run.event_count}</td>
-                    <td className="mono t-small tabular text-sec">{run.duration_s.toFixed(1)}s</td>
-                    <td className="mono t-small tabular text-sec">${run.cost_usd.toFixed(4)}</td>
-                    <td className="t-small text-muted" style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                      {run.relative_time}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <span className="font-mono text-xs">{run.agent_name}</span>
+                  </TableCell>
+                  <TableCell>
+                    <span
+                      className={`as-status-text ${
+                        security.badgeVariant === "danger"
+                          ? "as-status-text-danger"
+                          : security.badgeVariant === "warning"
+                            ? "as-status-text-warning"
+                            : "as-status-text-neutral"
+                      }`}
+                    >
+                      {security.badgeLabel}
+                    </span>
+                  </TableCell>
+                  <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">{run.event_count}</TableCell>
+                  <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">{run.duration_s.toFixed(1)}s</TableCell>
+                  <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">${run.cost_usd.toFixed(4)}</TableCell>
+                  <TableCell className="text-right text-xs whitespace-nowrap text-muted-foreground">
+                    {run.relative_time}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
-      </section>
+      </Card>
     </div>
   );
 }
@@ -762,15 +764,15 @@ export function TraceDetailView({
   if (!activeRun || !security) {
     return (
       <div className="as-page">
-        <div className="as-card as-card-body" style={{ textAlign: "center", padding: "48px 24px" }}>
-          <h1 className="t-h2">Trace not found</h1>
-          <p className="t-small text-sec" style={{ margin: "6px 0 16px" }}>
+        <Card className="px-6 py-12 text-center">
+          <h1 className="text-lg font-semibold">Trace not found</h1>
+          <p className="mt-1.5 mb-4 text-sm text-muted-foreground">
             This run is not available in the current workspace view.
           </p>
-          <Button variant="secondary" size="md" onClick={onBackToList}>
+          <Button variant="outline" size="default" onClick={onBackToList}>
             <ArrowLeft size={15} /> Back to traces
           </Button>
-        </div>
+        </Card>
       </div>
     );
   }
@@ -988,26 +990,12 @@ export function TraceDetailView({
                 Progression ({activeRun.events.length} {activeRun.events.length === 1 ? "step" : "steps"})
               </h2>
             </div>
-            <div className="as-tabs" role="tablist" aria-label="Progression display mode">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={railMode === "flow"}
-                className={`as-tab ${railMode === "flow" ? "as-tab-active" : ""}`}
-                onClick={() => setRailMode("flow")}
-              >
-                Flow
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={railMode === "timeline"}
-                className={`as-tab ${railMode === "timeline" ? "as-tab-active" : ""}`}
-                onClick={() => setRailMode("timeline")}
-              >
-                Timeline
-              </button>
-            </div>
+            <Tabs value={railMode} onValueChange={(v) => setRailMode(v as "flow" | "timeline")}>
+              <TabsList className="h-8">
+                <TabsTrigger value="flow" className="h-6 px-2.5 text-xs">Flow</TabsTrigger>
+                <TabsTrigger value="timeline" className="h-6 px-2.5 text-xs">Timeline</TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
 
           <div className="as-flow-list" role="listbox" aria-label="Trace steps">
@@ -1144,35 +1132,13 @@ export function TraceDetailView({
                       </div>
                     </div>
 
-                    <div className="as-tabs" role="tablist" aria-label="Step detail view">
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={inspectorTab === "formatted"}
-                        className={`as-tab ${inspectorTab === "formatted" ? "as-tab-active" : ""}`}
-                        onClick={() => setInspectorTab("formatted")}
-                      >
-                        Formatted
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={inspectorTab === "raw"}
-                        className={`as-tab ${inspectorTab === "raw" ? "as-tab-active" : ""}`}
-                        onClick={() => setInspectorTab("raw")}
-                      >
-                        Raw JSON
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={inspectorTab === "metadata"}
-                        className={`as-tab ${inspectorTab === "metadata" ? "as-tab-active" : ""}`}
-                        onClick={() => setInspectorTab("metadata")}
-                      >
-                        Metadata
-                      </button>
-                    </div>
+                    <Tabs value={inspectorTab} onValueChange={(v) => setInspectorTab(v as "formatted" | "raw" | "metadata")}>
+                      <TabsList className="h-8">
+                        <TabsTrigger value="formatted" className="h-6 px-2.5 text-xs">Formatted</TabsTrigger>
+                        <TabsTrigger value="raw" className="h-6 px-2.5 text-xs">Raw JSON</TabsTrigger>
+                        <TabsTrigger value="metadata" className="h-6 px-2.5 text-xs">Metadata</TabsTrigger>
+                      </TabsList>
+                    </Tabs>
                   </div>
 
                   <div className="as-card-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>

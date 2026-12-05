@@ -480,7 +480,7 @@ export function SecurityView({
 
                 <div className="as-field">
                   <label htmlFor="sr-mode" className="as-label">
-                    Attachment mode (FR-059, FR-128)
+                    Attachment mode
                   </label>
                   <select
                     id="sr-mode"
@@ -498,7 +498,7 @@ export function SecurityView({
               <div className="as-grid-2">
                 <div className="as-field">
                   <label htmlFor="sr-breaker" className="as-label">
-                    Circuit breaker mode (FR-115)
+                    Circuit breaker mode
                   </label>
                   <select
                     id="sr-breaker"
@@ -513,7 +513,7 @@ export function SecurityView({
 
                 <div className="as-field">
                   <label htmlFor="sr-cap" className="as-label">
-                    Optional cost cap USD (FR-126)
+                    Optional cost cap (USD)
                   </label>
                   <input
                     id="sr-cap"
@@ -537,7 +537,7 @@ export function SecurityView({
                 }}
                 className="t-caption text-sec"
               >
-                <strong>Pre-run cost estimate (FR-125):</strong> ~$0.1680 USD{" "}
+                <strong>Pre-run cost estimate:</strong> ~$0.1680 USD{" "}
                 <span className="text-muted">
                   (labelled estimate from historical token averages × model_price table; stops remaining queued trials
                   as <code className="mono">budget_exhausted</code> if cap is reached).
