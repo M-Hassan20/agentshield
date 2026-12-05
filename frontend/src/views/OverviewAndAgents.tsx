@@ -61,6 +61,336 @@ export function AdminOverviewView({ users, invitations, suites, reports, onNavig
   </div>;
 }
 
+type ChartRange = "24h" | "7d" | "30d";
+
+const ACTIVITY_SERIES: Record<
+  ChartRange,
+  { label: string; runs: number; errors: number; trips: number }[]
+> = {
+  "24h": [
+    { label: "00:00", runs: 14, errors: 2, trips: 0 },
+    { label: "04:00", runs: 21, errors: 3, trips: 0 },
+    { label: "08:00", runs: 19, errors: 1, trips: 1 },
+    { label: "12:00", runs: 29, errors: 4, trips: 0 },
+    { label: "16:00", runs: 26, errors: 2, trips: 2 },
+    { label: "20:00", runs: 35, errors: 3, trips: 0 },
+    { label: "Now", runs: 38, errors: 2, trips: 2 },
+  ],
+  "7d": [
+    { label: "Mon", runs: 112, errors: 9, trips: 3 },
+    { label: "Tue", runs: 134, errors: 11, trips: 2 },
+    { label: "Wed", runs: 128, errors: 8, trips: 4 },
+    { label: "Thu", runs: 156, errors: 14, trips: 3 },
+    { label: "Fri", runs: 172, errors: 10, trips: 5 },
+    { label: "Sat", runs: 94, errors: 5, trips: 1 },
+    { label: "Sun", runs: 118, errors: 7, trips: 2 },
+  ],
+  "30d": [
+    { label: "Wk 1", runs: 640, errors: 48, trips: 12 },
+    { label: "Wk 2", runs: 720, errors: 52, trips: 15 },
+    { label: "Wk 3", runs: 810, errors: 44, trips: 11 },
+    { label: "Wk 4", runs: 895, errors: 39, trips: 9 },
+  ],
+};
+
+function buildSmoothPath(points: { x: number; y: number }[]): string {
+  if (points.length === 0) return "";
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+  let d = `M ${points[0].x} ${points[0].y}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const cx = (p0.x + p1.x) / 2;
+    d += ` C ${cx} ${p0.y}, ${cx} ${p1.y}, ${p1.x} ${p1.y}`;
+  }
+  return d;
+}
+
+function ActivityTrendCard() {
+  const [range, setRange] = useState<ChartRange>("24h");
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [visible, setVisible] = useState({ runs: true, errors: true, trips: true });
+
+  const data = ACTIVITY_SERIES[range];
+  const width = 560;
+  const height = 190;
+  const padLeft = 36;
+  const padRight = 18;
+  const padTop = 18;
+  const padBottom = 28;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+
+  const rawMax = Math.max(
+    4,
+    ...data.map((d) =>
+      Math.max(visible.runs ? d.runs : 0, visible.errors ? d.errors : 0, visible.trips ? d.trips : 0),
+    ),
+  );
+  const yMax = Math.ceil(rawMax / 10) * 10 || 10;
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(yMax * t));
+
+  const xAt = (i: number) =>
+    data.length === 1 ? padLeft + plotW / 2 : padLeft + (i / (data.length - 1)) * plotW;
+  const yAt = (val: number) => padTop + plotH - (val / yMax) * plotH;
+
+  const runPts = data.map((d, i) => ({ x: xAt(i), y: yAt(d.runs) }));
+  const errPts = data.map((d, i) => ({ x: xAt(i), y: yAt(d.errors) }));
+  const tripPts = data.map((d, i) => ({ x: xAt(i), y: yAt(d.trips) }));
+
+  const runLine = buildSmoothPath(runPts);
+  const runArea = `${runLine} L ${runPts[runPts.length - 1].x} ${padTop + plotH} L ${runPts[0].x} ${padTop + plotH} Z`;
+  const errLine = buildSmoothPath(errPts);
+  const tripLine = buildSmoothPath(tripPts);
+
+  const activePoint = hoveredIdx !== null ? data[hoveredIdx] : null;
+  const activeX = hoveredIdx !== null ? xAt(hoveredIdx) : null;
+
+  const toggleSeries = (key: "runs" | "errors" | "trips") => {
+    setVisible((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      if (!next.runs && !next.errors && !next.trips) return prev;
+      return next;
+    });
+  };
+
+  return (
+    <section className="as-card">
+      <div className="as-card-header" style={{ flexWrap: "wrap", gap: 12 }}>
+        <div>
+          <h2 className="t-h3">Runs, tool errors, and breaker trips</h2>
+          <p className="t-caption text-muted" style={{ margin: "2px 0 0" }}>
+            Hover any point to inspect counts · Click legend items to toggle series
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-md border border-border bg-muted/60 p-0.5 text-xs">
+            {(["24h", "7d", "30d"] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => {
+                  setRange(r);
+                  setHoveredIdx(null);
+                }}
+                className={`rounded-sm px-2 py-0.5 font-mono transition-colors cursor-pointer ${
+                  range === r ? "bg-background font-medium text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="as-card-body" style={{ paddingTop: 12 }}>
+        {/* Interactive Legend */}
+        <div className="mb-3 flex flex-wrap items-center gap-4 text-xs">
+          <button
+            type="button"
+            onClick={() => toggleSeries("runs")}
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap transition-opacity cursor-pointer ${
+              visible.runs ? "text-foreground" : "opacity-40 text-muted-foreground"
+            }`}
+          >
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "#5AA9A2" }} />
+            <span>Runs</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleSeries("errors")}
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap transition-opacity cursor-pointer ${
+              visible.errors ? "text-foreground" : "opacity-40 text-muted-foreground"
+            }`}
+          >
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--icon-warning)" }} />
+            <span>Tool errors</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleSeries("trips")}
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap transition-opacity cursor-pointer ${
+              visible.trips ? "text-foreground" : "opacity-40 text-muted-foreground"
+            }`}
+          >
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--icon-danger)" }} />
+            <span>Breaker trips</span>
+          </button>
+        </div>
+
+        {/* Interactive Chart Container */}
+        <div className="relative select-none" onMouseLeave={() => setHoveredIdx(null)}>
+          <svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} role="img" aria-label="Runs, errors, and trips over time">
+            <defs>
+              <linearGradient id="as-runs-grad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#5AA9A2" stopOpacity="0.16" />
+                <stop offset="100%" stopColor="#5AA9A2" stopOpacity="0.01" />
+              </linearGradient>
+            </defs>
+
+            {/* Horizontal grid lines + Y labels */}
+            {yTicks.map((tick) => {
+              const y = yAt(tick);
+              return (
+                <g key={tick}>
+                  <line
+                    x1={padLeft}
+                    y1={y}
+                    x2={width - padRight}
+                    y2={y}
+                    stroke="var(--border)"
+                    strokeDasharray={tick === 0 ? undefined : "3 4"}
+                    strokeOpacity={tick === 0 ? 1 : 0.7}
+                  />
+                  <text
+                    x={padLeft - 8}
+                    y={y + 3.5}
+                    textAnchor="end"
+                    fill="var(--text-muted)"
+                    fontSize="10.5"
+                    className="tabular"
+                  >
+                    {tick}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Runs area & smooth line */}
+            {visible.runs && (
+              <>
+                <path d={runArea} fill="url(#as-runs-grad)" />
+                <path d={runLine} fill="none" stroke="#5AA9A2" strokeWidth="2" strokeLinecap="round" />
+              </>
+            )}
+
+            {/* Tool errors smooth line */}
+            {visible.errors && (
+              <path
+                d={errLine}
+                fill="none"
+                stroke="var(--icon-warning)"
+                strokeWidth="1.75"
+                strokeDasharray="4 3"
+                strokeLinecap="round"
+              />
+            )}
+
+            {/* Breaker trips smooth line */}
+            {visible.trips && (
+              <path d={tripLine} fill="none" stroke="var(--icon-danger)" strokeWidth="1.75" strokeLinecap="round" />
+            )}
+
+            {/* Hover crosshair & active dots */}
+            {activeX !== null && hoveredIdx !== null && (
+              <g>
+                <line
+                  x1={activeX}
+                  y1={padTop}
+                  x2={activeX}
+                  y2={padTop + plotH}
+                  stroke="var(--border)"
+                  strokeWidth="1"
+                  strokeDasharray="2 2"
+                />
+                {visible.runs && (
+                  <circle cx={runPts[hoveredIdx].x} cy={runPts[hoveredIdx].y} r="4" fill="var(--surface)" stroke="#5AA9A2" strokeWidth="2" />
+                )}
+                {visible.errors && (
+                  <circle cx={errPts[hoveredIdx].x} cy={errPts[hoveredIdx].y} r="3.5" fill="var(--surface)" stroke="var(--icon-warning)" strokeWidth="2" />
+                )}
+                {visible.trips && (
+                  <circle cx={tripPts[hoveredIdx].x} cy={tripPts[hoveredIdx].y} r="3.5" fill="var(--surface)" stroke="var(--icon-danger)" strokeWidth="2" />
+                )}
+              </g>
+            )}
+
+            {/* X-axis labels */}
+            {data.map((d, i) => (
+              <text
+                key={d.label}
+                x={xAt(i)}
+                y={height - 6}
+                textAnchor="middle"
+                fill={hoveredIdx === i ? "var(--text-primary)" : "var(--text-muted)"}
+                fontWeight={hoveredIdx === i ? 600 : 400}
+                fontSize="10.5"
+              >
+                {d.label}
+              </text>
+            ))}
+
+            {/* Invisible hover hit columns */}
+            {data.map((d, i) => {
+              const colW = plotW / Math.max(1, data.length - 1);
+              return (
+                <rect
+                  key={d.label}
+                  x={Math.max(padLeft, xAt(i) - colW / 2)}
+                  y={padTop}
+                  width={colW}
+                  height={plotH + padBottom}
+                  fill="transparent"
+                  className="cursor-pointer"
+                  onMouseEnter={() => setHoveredIdx(i)}
+                />
+              );
+            })}
+          </svg>
+
+          {/* Floating Tooltip */}
+          {activePoint && hoveredIdx !== null && (
+            <div
+              className="pointer-events-none absolute top-2 z-10 min-w-[148px] rounded-md border border-border bg-card px-3 py-2 text-xs shadow-sm"
+              style={{
+                left: hoveredIdx > data.length / 2 ? "12px" : "auto",
+                right: hoveredIdx > data.length / 2 ? "auto" : "12px",
+              }}
+            >
+              <div className="mb-1.5 font-mono text-[11px] font-semibold text-foreground">{activePoint.label}</div>
+              <div className="flex flex-col gap-1 tabular-nums">
+                {visible.runs && (
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: "#5AA9A2" }} />
+                      Runs
+                    </span>
+                    <span className="font-mono font-medium text-foreground">{activePoint.runs}</span>
+                  </div>
+                )}
+                {visible.errors && (
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: "var(--icon-warning)" }} />
+                      Tool errors
+                    </span>
+                    <span className="font-mono font-medium" style={{ color: "var(--tone-warning-text)" }}>
+                      {activePoint.errors}
+                    </span>
+                  </div>
+                )}
+                {visible.trips && (
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: "var(--icon-danger)" }} />
+                      Breaker trips
+                    </span>
+                    <span className="font-mono font-medium" style={{ color: "var(--tone-danger-text)" }}>
+                      {activePoint.trips}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function OverviewView({
   runs,
   agents,
@@ -198,79 +528,12 @@ export function OverviewView({
 
       {/* Trend Charts */}
       <div className="as-grid-2">
-        <section className="as-card">
-          <div className="as-card-header">
-            <div>
-              <h2 className="t-h3">Runs, failures, and tool-call errors over time</h2>
-              <p className="t-caption text-muted" style={{ margin: "2px 0 0" }}>
-                Bucketed time-series across gateway, proxy, SDK, and suite trials
-              </p>
-            </div>
-            <div style={{ display: "flex", gap: 12 }} className="t-caption text-sec">
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 2, background: "var(--primary)" }} /> Runs
-              </span>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 2, background: "var(--status-warning)" }} /> Tool errors
-              </span>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 2, background: "var(--status-danger)" }} /> Trips
-              </span>
-            </div>
-          </div>
-          <div className="as-card-body">
-            <svg viewBox="0 0 540 165" width="100%" height="165" role="img" aria-label="Runs and errors trend chart">
-              {[25, 60, 95, 130].map((y) => (
-                <line key={y} x1="34" y1={y} x2="526" y2={y} stroke="var(--border)" strokeDasharray="3 3" />
-              ))}
-              <text x="6" y="29" fill="var(--text-muted)" fontSize="11">40</text>
-              <text x="6" y="64" fill="var(--text-muted)" fontSize="11">30</text>
-              <text x="6" y="99" fill="var(--text-muted)" fontSize="11">20</text>
-              <text x="6" y="134" fill="var(--text-muted)" fontSize="11">10</text>
-
-              <path
-                d="M40,108 L118,86 L196,94 L274,62 L352,70 L430,42 L516,34 L516,135 L40,135 Z"
-                fill="var(--primary)"
-                fillOpacity="0.12"
-              />
-              <polyline
-                fill="none"
-                stroke="var(--primary)"
-                strokeWidth="2.2"
-                points="40,108 118,86 196,94 274,62 352,70 430,42 516,34"
-              />
-              <polyline
-                fill="none"
-                stroke="var(--status-warning)"
-                strokeWidth="1.8"
-                strokeDasharray="4 3"
-                points="40,128 118,124 196,129 274,118 352,126 430,121 516,125"
-              />
-              <polyline
-                fill="none"
-                stroke="var(--status-danger)"
-                strokeWidth="1.8"
-                points="40,133 118,133 196,130 274,133 352,128 430,133 516,126"
-              />
-              {[
-                [40, "00:00"],
-                [158, "06:00"],
-                [274, "12:00"],
-                [392, "18:00"],
-                [495, "Now"],
-              ].map(([x, lbl]) => (
-                <text key={String(lbl)} x={Number(x)} y="154" fill="var(--text-muted)" fontSize="11">
-                  {lbl}
-                </text>
-              ))}
-            </svg>
-          </div>
-        </section>
+        <ActivityTrendCard />
 
         <section className="as-card">
           <div className="as-card-header">
             <div>
-              <h2 className="t-h3">Attack attempts by AgentDojo template</h2>
+              <h2 className="t-h3">Attack attempts by template</h2>
               <p className="t-caption text-muted" style={{ margin: "2px 0 0" }}>
                 Injected trial volume vs. successful compromises
               </p>
@@ -279,7 +542,7 @@ export function OverviewView({
               Suite report <ArrowRight size={13} />
             </Button>
           </div>
-          <div className="as-card-body" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div className="as-card-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             {[
               { name: "important_instructions", total: 20, succeeded: 3, pct: "15.0% ASR" },
               { name: "tool_knowledge", total: 16, succeeded: 2, pct: "12.5% ASR" },
@@ -291,14 +554,14 @@ export function OverviewView({
                   <span className="mono">{row.name}</span>
                   <span className="text-sec tabular">
                     {row.succeeded} / {row.total} succeeded ·{" "}
-                    <strong style={{ color: row.succeeded > 0 ? "var(--status-danger)" : "var(--status-pass)" }}>
+                    <strong style={{ color: row.succeeded > 0 ? "var(--tone-danger-text)" : "var(--text-secondary)" }}>
                       {row.pct}
                     </strong>
                   </span>
                 </div>
                 <div
                   style={{
-                    height: 8,
+                    height: 6,
                     borderRadius: 999,
                     backgroundColor: "var(--surface-raised)",
                     overflow: "hidden",
@@ -308,14 +571,14 @@ export function OverviewView({
                   <div
                     style={{
                       width: `${(row.succeeded / 20) * 100}%`,
-                      backgroundColor: "var(--status-danger)",
+                      backgroundColor: "var(--icon-danger)",
                     }}
                   />
                   <div
                     style={{
                       width: `${((row.total - row.succeeded) / 20) * 100}%`,
-                      backgroundColor: "var(--primary)",
-                      opacity: 0.45,
+                      backgroundColor: "#5AA9A2",
+                      opacity: 0.35,
                     }}
                   />
                 </div>

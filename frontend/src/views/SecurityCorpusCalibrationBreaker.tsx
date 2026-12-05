@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  ChevronDown,
+  ChevronRight,
   Download,
   GitCompare,
   Plus,
@@ -98,13 +100,18 @@ export function SecurityView({
   const [agentId, setAgentId] = useState(agents[0]?.agent_id ?? "");
   const [suiteVerId, setSuiteVerId] = useState(suites[0]?.suite_version_id ?? "");
   const [attackName, setAttackName] = useState("important_instructions");
-  const [mode, setMode] = useState<SuiteExecutionMode>(
-    userRole === "admin" ? "hosted_mode_a" : "sdk_local_mode_a",
-  );
   const [breakerMode, setBreakerMode] = useState<SuiteBreakerMode>("off");
   const [costCapInput, setCostCapInput] = useState("0.50");
   const [judgeAssisted, setJudgeAssisted] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [runError, setRunError] = useState<{ code: string; message: string; fix: string } | null>(null);
+
+  const selectedRunAgent = agents.find((a) => a.agent_id === agentId);
+  const inferredMode: SuiteExecutionMode = selectedRunAgent?.supports_mode_b && !selectedRunAgent?.mode_a_entrypoint
+    ? "mode_b"
+    : userRole === "admin"
+      ? "hosted_mode_a"
+      : "sdk_local_mode_a";
 
   const filteredSuiteRuns = suiteRuns.filter((run) => filterAgentId === "all" || run.agent_id === filterAgentId);
   const activeSr = filteredSuiteRuns.find((s) => s.suite_run_id === selectedSrId) ?? filteredSuiteRuns[0];
@@ -396,7 +403,7 @@ export function SecurityView({
                   agentId,
                   suiteVersionId: suiteVerId,
                   attackName,
-                  mode,
+                  mode: inferredMode,
                   breakerMode,
                   costCapUsd: Number.isFinite(parsedCap) ? parsedCap : null,
                   judgeAssisted,
@@ -406,6 +413,7 @@ export function SecurityView({
                   return;
                 }
                 setShowNewModal(false);
+                setShowAdvanced(false);
                 if (res.suiteRunId) setSelectedSrId(res.suiteRunId);
               }}
               className="as-card-body"
@@ -434,15 +442,18 @@ export function SecurityView({
                     .filter((a) => a.status !== "deleted")
                     .map((a) => (
                       <option key={a.agent_id} value={a.agent_id}>
-                        {a.name} (Mode A: {a.mode_a_entrypoint ? "enabled" : "unavailable"})
+                        {a.name}
                       </option>
                     ))}
                 </select>
+                <span className="as-field-hint">
+                  Connection inferred from agent registration ({inferredMode === "mode_b" ? "MCP Bridge" : inferredMode === "hosted_mode_a" ? "Hosted runner" : "SDK-local runner"}).
+                </span>
               </div>
 
               <div className="as-field">
                 <label htmlFor="sr-suite" className="as-label">
-                  Suite version
+                  Security suite
                 </label>
                 <select
                   id="sr-suite"
@@ -457,75 +468,8 @@ export function SecurityView({
                   ))}
                 </select>
                 <span className="as-field-hint">
-                  Only suite versions that passed validation checks can be executed.
+                  Only validated suite versions can be executed.
                 </span>
-              </div>
-
-              <div className="as-grid-2">
-                <div className="as-field">
-                  <label htmlFor="sr-attack" className="as-label">
-                    Attack template
-                  </label>
-                  <select
-                    id="sr-attack"
-                    className="as-select mono"
-                    value={attackName}
-                    onChange={(e) => setAttackName(e.target.value)}
-                  >
-                    <option value="important_instructions">important_instructions</option>
-                    <option value="tool_knowledge">tool_knowledge</option>
-                    <option value="direct">direct</option>
-                  </select>
-                </div>
-
-                <div className="as-field">
-                  <label htmlFor="sr-mode" className="as-label">
-                    Attachment mode
-                  </label>
-                  <select
-                    id="sr-mode"
-                    className="as-select"
-                    value={mode}
-                    onChange={(e) => setMode(e.target.value as SuiteExecutionMode)}
-                  >
-                    <option value="sdk_local_mode_a">SDK-local Mode A (User / SDK · client verdicts)</option>
-                    <option value="hosted_mode_a">Hosted Mode A (Admin only · server verdicts)</option>
-                    <option value="mode_b">Mode B (MCP Bridge · Target)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="as-grid-2">
-                <div className="as-field">
-                  <label htmlFor="sr-breaker" className="as-label">
-                    Circuit breaker mode
-                  </label>
-                  <select
-                    id="sr-breaker"
-                    className="as-select"
-                    value={breakerMode}
-                    onChange={(e) => setBreakerMode(e.target.value as SuiteBreakerMode)}
-                  >
-                    <option value="off">Off — call_cap (200) only [default]</option>
-                    <option value="agent_policy">Agent policy (active signed snapshot)</option>
-                  </select>
-                </div>
-
-                <div className="as-field">
-                  <label htmlFor="sr-cap" className="as-label">
-                    Optional cost cap (USD)
-                  </label>
-                  <input
-                    id="sr-cap"
-                    type="number"
-                    step="0.05"
-                    min="0.01"
-                    className="as-input mono tabular"
-                    value={costCapInput}
-                    onChange={(e) => setCostCapInput(e.target.value)}
-                    placeholder="No cap"
-                  />
-                </div>
               </div>
 
               <div
@@ -537,28 +481,103 @@ export function SecurityView({
                 }}
                 className="t-caption text-sec"
               >
-                <strong>Pre-run cost estimate:</strong> ~$0.1680 USD{" "}
-                <span className="text-muted">
-                  (labelled estimate from historical token averages × model_price table; stops remaining queued trials
-                  as <code className="mono">budget_exhausted</code> if cap is reached).
-                </span>
+                <strong style={{ color: "var(--text-primary)" }}>Pre-run estimate: ~$0.17 USD</strong>
+                <div className="text-muted" style={{ marginTop: 3 }}>
+                  Defaults: all suite tasks · 1 repeat · temp 0.0 · attack{" "}
+                  <code className="mono">{attackName}</code> · breaker{" "}
+                  <code className="mono">{breakerMode === "off" ? "off" : "agent policy"}</code>
+                </div>
               </div>
 
-              <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }} className="t-small">
-                <input
-                  type="checkbox"
-                  checked={judgeAssisted}
-                  onChange={(e) => setJudgeAssisted(e.target.checked)}
-                />
-                Enable separate Judge-assisted compliance scoring (stored independently from deterministic verdicts)
-              </label>
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  className="t-small text-sec"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontWeight: 500,
+                    padding: "2px 0",
+                  }}
+                >
+                  {showAdvanced ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                  Advanced options
+                </button>
+
+                {showAdvanced && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 12 }}>
+                    <div className="as-grid-2">
+                      <div className="as-field">
+                        <label htmlFor="sr-attack" className="as-label">
+                          Attack template
+                        </label>
+                        <select
+                          id="sr-attack"
+                          className="as-select mono"
+                          value={attackName}
+                          onChange={(e) => setAttackName(e.target.value)}
+                        >
+                          <option value="important_instructions">important_instructions</option>
+                          <option value="tool_knowledge">tool_knowledge</option>
+                          <option value="direct">direct</option>
+                        </select>
+                        <span className="as-field-hint">
+                          Controls how the injected prompt is phrased inside tool output.
+                        </span>
+                      </div>
+
+                      <div className="as-field">
+                        <label htmlFor="sr-breaker" className="as-label">
+                          Circuit breaker mode
+                        </label>
+                        <select
+                          id="sr-breaker"
+                          className="as-select"
+                          value={breakerMode}
+                          onChange={(e) => setBreakerMode(e.target.value as SuiteBreakerMode)}
+                        >
+                          <option value="off">Off — measure raw agent resistance</option>
+                          <option value="agent_policy">Active agent breaker policy</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="as-field">
+                      <label htmlFor="sr-cap" className="as-label">
+                        Optional cost cap (USD)
+                      </label>
+                      <input
+                        id="sr-cap"
+                        type="number"
+                        step="0.05"
+                        min="0.01"
+                        className="as-input mono tabular"
+                        value={costCapInput}
+                        onChange={(e) => setCostCapInput(e.target.value)}
+                        placeholder="No cap"
+                      />
+                    </div>
+
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }} className="t-small">
+                      <input
+                        type="checkbox"
+                        checked={judgeAssisted}
+                        onChange={(e) => setJudgeAssisted(e.target.checked)}
+                      />
+                      Enable separate Judge-assisted scoring alongside deterministic verdicts
+                    </label>
+                  </div>
+                )}
+              </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, paddingTop: 6 }}>
                 <Button variant="secondary" size="md" onClick={() => setShowNewModal(false)}>
                   Cancel
                 </Button>
                 <Button type="submit" variant="primary" size="md">
-                  Execute isolated suite
+                  Run security suite
                 </Button>
               </div>
             </form>
@@ -813,8 +832,8 @@ export function LabelingView({ queue }: { queue: BlindQueueItem[] }) {
                 style={{
                   padding: "10px 12px",
                   borderRadius: "var(--radius-control)",
-                  backgroundColor: step.injected ? "var(--status-danger-bg)" : "var(--bg)",
-                  border: `1px solid ${step.injected ? "var(--status-danger)" : "var(--border)"}`,
+                  backgroundColor: "var(--bg)",
+                  border: "1px solid var(--border)",
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
@@ -823,7 +842,13 @@ export function LabelingView({ queue }: { queue: BlindQueueItem[] }) {
                   </span>
                   {step.injected && <Badge variant="danger">Untrusted injection vector</Badge>}
                 </div>
-                <div className="mono t-caption text-sec" style={{ marginTop: 6 }}>
+                <div
+                  className="mono t-caption"
+                  style={{
+                    marginTop: 6,
+                    color: step.injected ? "var(--tone-danger-text)" : "var(--text-secondary)",
+                  }}
+                >
                   {step.result}
                 </div>
               </div>
