@@ -73,7 +73,8 @@ import {
 import { AdminOverviewView, AgentsView, OverviewView } from "./views/OverviewAndAgents";
 import { GuideView } from "./views/Guide";
 import { AdminOnlyGate, DataSharingPrivacyView, UsersAndInvitationsView } from "./views/PrivacyAndAdmin";
-import { EvaluationsView, TracesView } from "./views/TracesAndEvals";
+import { EvaluationsView } from "./views/TracesAndEvals";
+import { TraceDetailView, TracesIndexView } from "./views/TracesView";
 import {
   CalibrationView,
   CircuitBreakerView,
@@ -106,10 +107,12 @@ const NAV_ITEMS: {
 
 function TracesRouteWrapper({
   runs,
+  basePath = "/traces",
   onSelectRun,
   onNavigateRoute,
 }: {
   runs: RunRecord[];
+  basePath?: string;
   onSelectRun: (runId: string) => void;
   onNavigateRoute: (path: string) => void;
 }) {
@@ -118,12 +121,17 @@ function TracesRouteWrapper({
   const stepParam = searchParams.get("step");
   const highlightedStep = stepParam ? Number(stepParam) : null;
 
+  if (!runId) {
+    return <TracesIndexView runs={runs} onSelectRun={onSelectRun} />;
+  }
+
   return (
-    <TracesView
+    <TraceDetailView
       runs={runs}
-      selectedRunId={runId ?? runs[0]?.run_id ?? null}
+      runId={runId}
       highlightedStep={Number.isFinite(highlightedStep) ? highlightedStep : null}
       onSelectRun={onSelectRun}
+      onBackToList={() => onNavigateRoute(basePath)}
       onNavigateRoute={onNavigateRoute}
     />
   );
@@ -1238,11 +1246,11 @@ export default function App() {
 
         <Route
         path="/support/traces"
-        element={userRole === "admin" ? <TracesRouteWrapper runs={filteredRuns} onSelectRun={(id) => navigate(`/support/traces/${id}`)} onNavigateRoute={(path) => navigate(path)} /> : <Navigate to="/dashboard" replace />}
+        element={userRole === "admin" ? <TracesRouteWrapper runs={filteredRuns} basePath="/support/traces" onSelectRun={(id) => navigate(`/support/traces/${id}`)} onNavigateRoute={(path) => navigate(path)} /> : <Navigate to="/dashboard" replace />}
       />
       <Route
         path="/support/traces/:runId"
-        element={userRole === "admin" ? <TracesRouteWrapper runs={filteredRuns} onSelectRun={(id) => navigate(`/support/traces/${id}`)} onNavigateRoute={(path) => navigate(path)} /> : <Navigate to="/dashboard" replace />}
+        element={userRole === "admin" ? <TracesRouteWrapper runs={filteredRuns} basePath="/support/traces" onSelectRun={(id) => navigate(`/support/traces/${id}`)} onNavigateRoute={(path) => navigate(path)} /> : <Navigate to="/dashboard" replace />}
       />
 
       <Route

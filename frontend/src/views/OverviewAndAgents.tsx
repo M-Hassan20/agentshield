@@ -117,8 +117,7 @@ export function OverviewView({
           <div className="t-eyebrow">Monitoring Overview</div>
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 4 }}>
             <h1 className="t-h1">Monitoring dashboard</h1>
-            <span className="as-status-pill">
-              <span className="as-status-pill-dot" aria-hidden="true" />
+            <span className="t-small text-muted">
               {activeAgents} active {activeAgents === 1 ? "agent" : "agents"}
             </span>
           </div>

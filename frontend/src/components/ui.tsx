@@ -107,13 +107,15 @@ export function statusToBadge(status: string): { variant: BadgeVariant; label: s
   }
 }
 
-export function StatusBadge({ status, dot = true }: { status: string; dot?: boolean }) {
+export function StatusBadge({ status }: { status: string; dot?: boolean }) {
   const { variant, label } = statusToBadge(status);
-  return (
-    <Badge variant={variant} dot={dot}>
-      {label}
-    </Badge>
-  );
+  const toneClass =
+    variant === "danger"
+      ? "as-status-text-danger"
+      : variant === "warning"
+        ? "as-status-text-warning"
+        : "as-status-text-neutral";
+  return <span className={`as-status-text ${toneClass}`}>{label}</span>;
 }
 
 export function Button({
